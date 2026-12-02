@@ -1,0 +1,11 @@
+# FOG events for notifications: every 15 s (see /usr/local/sbin/fogx-events)
+[Unit]
+Description=fogx: FOG events for notifications
+
+[Timer]
+OnBootSec=40s
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

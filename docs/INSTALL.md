@@ -1,0 +1,592 @@
+# Installation
+
+This page installs a FOG 1.6.1 server on Debian 13, adds fogx and its server
+scripts, and publishes FogBackup for the PCs of the local network. Using it
+afterwards: [GUIDE.md](GUIDE.md) ([français](GUIDE.fr.md)).
+
+Addresses in this page are documentation examples (RFC 5737): `192.0.2.10`
+for the FOG server, `192.0.2.20` for a NAS. Replace them with yours, here and
+in `site.conf`.
+
+Points marked **(to be checked)** come from general knowledge or from the
+reference installation's notes, but have not been verified step by step for
+this procedure. Please report what you find.
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [Network requirements](#2-network-requirements)
+3. [Variant A: Hyper-V on Windows 11 Pro, images on a local disk](#3-variant-a-hyper-v-on-windows-11-pro-images-on-a-local-disk)
+4. [Variant B: a NAS as storage node (NFS)](#4-variant-b-a-nas-as-storage-node-nfs)
+5. [Install FOG 1.6.1](#5-install-fog-161)
+6. [Install fogx (`install.sh`)](#6-install-fogx-installsh)
+7. [Network boot (PXE)](#7-network-boot-pxe)
+8. [Secure Boot](#8-secure-boot)
+9. [FogBackup](#9-fogbackup)
+10. [Notifications (optional)](#10-notifications-optional)
+11. [Special PCs and firmware pitfalls](#11-special-pcs-and-firmware-pitfalls)
+12. [Backing up the FOG server](#12-backing-up-the-fog-server)
+13. [Sources](#13-sources)
+
+## 1. Overview
+
+| Element | Choice |
+| --- | --- |
+| FOG server | **FOG 1.6.1** in a **Debian 13** virtual machine |
+| Hypervisor | Hyper-V on an always-on Windows 11 Pro PC (variant A), or the hypervisor of a NAS (variant B). Not on a PC you want to back up: a host cannot back itself up through its own FOG VM |
+| Image storage | `STORAGE=local`: a large disk of the VM mounted on `/images`, FOG's own storage node (variant A). `STORAGE=nfs`: a NAS share declared as FOG's master storage node; PCs write to it directly over NFS and the VM stays light (variant B) |
+| Network boot | **proxy DHCP** (dnsmasq) on the FOG server: the existing DHCP server of the LAN hands out addresses, the FOG server only tells PXE clients which boot file to load |
+| PCs | UEFI, wired Ethernet, BitLocker off, Windows Boot Manager first in the boot order (see the guide) |
+| Windows application | **FogBackup**, published by the FOG server on the LAN |
+
+Sizing of the reference VM: 2 vCPU, 4 GB of RAM, 32 GB system disk (FOG
+itself used about 4 GB of it). A Windows backup without data partitions was
+13 GB compressed on a test PC.
+
+## 2. Network requirements
+
+- **A single DHCP server on the LAN.** If both the Internet box and another
+  device (NAS, router) serve DHCP, turn one off. With two servers, a PC may
+  take its address from the "wrong" one: in the reference installation, a
+  PC served by the box did not see FOG.
+- **No network boot options in that DHCP server** (for example, the PXE tab
+  of the DHCP Server of Synology DSM stays **disabled**). The FOG server's
+  proxy DHCP answers the PXE part.
+- The FOG server needs a **static address outside every DHCP range**
+  (`FOG_SERVER_IP`), on the same network segment as the PCs (a proxy DHCP
+  answers broadcasts, it does not cross routers).
+- Network boot is **local network only**: PCs on a VPN or elsewhere cannot
+  use FOG.
+- The FOG server is directly on the LAN, not behind the firewall of its host
+  (bridged traffic): expose nothing of it beyond the LAN. The reference
+  installation also disabled IPv6 on the server (see
+  [section 5](#5-install-fog-161)).
+
+## 3. Variant A: Hyper-V on Windows 11 Pro, images on a local disk
+
+This is the main case: no NAS, the images live on a large disk of the
+Windows PC that hosts the FOG VM.
+
+The reference installation ran on a NAS hypervisor (variant B); the Hyper-V
+commands below are standard Hyper-V, **(to be checked)** end to end with
+FOG.
+
+### 3.1 Host prerequisites
+
+- **Windows 11 Pro** or higher (Enterprise, Education): Hyper-V is not
+  available on Windows 11 Home. Hardware virtualisation enabled in the BIOS
+  (Intel VT-x / AMD-V).
+- A **wired Ethernet adapter**. The Hyper-V switch must be bridged to it: not
+  the Wi-Fi adapter, not the "Default Switch" (NAT), neither of which lets
+  PCs boot from the VM.
+- The host is **always on**: no sleep, no hibernation, and the VM **starts
+  automatically** with Windows. If the host is off or asleep, no PC can be
+  backed up or restored.
+- A **large SSD or HDD** for the images, separate from the system disk if
+  possible.
+- **Limitation:** the host itself cannot be backed up by this FOG server. To
+  back it up, the host would have to boot from the network while its own VM
+  is off.
+
+Enable Hyper-V (PowerShell as administrator, then restart):
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All
+```
+
+Keep the host awake on mains power:
+
+```powershell
+powercfg /change standby-timeout-ac 0
+powercfg /change hibernate-timeout-ac 0
+powercfg /hibernate off
+```
+
+Windows Update still restarts the host from time to time: set its active
+hours so that restarts do not happen during backups. The VM shuts down with
+the host and starts again with it (settings below).
+
+### 3.2 External virtual switch
+
+```powershell
+Get-NetAdapter                       # note the name of the Ethernet adapter
+New-VMSwitch -Name "LAN" -NetAdapterName "Ethernet" -AllowManagementOS $true
+```
+
+`-AllowManagementOS $true` keeps the host on the network through the same
+adapter. Same thing in Hyper-V Manager: Virtual Switch Manager → New virtual
+network switch → **External** → the Ethernet adapter → "Allow management
+operating system to share this network adapter".
+
+### 3.3 Generation 2 VM with Secure Boot
+
+```powershell
+$vm = "fog"
+New-VM -Name $vm -Generation 2 -MemoryStartupBytes 4GB -SwitchName "LAN" `
+    -NewVHDPath "C:\Hyper-V\fog\fog-system.vhdx" -NewVHDSizeBytes 32GB
+Set-VM -Name $vm -ProcessorCount 2 -StaticMemory `
+    -AutomaticStartAction Start -AutomaticStopAction ShutDown -CheckpointType Disabled
+# Debian is signed through the Microsoft third-party UEFI authority
+Set-VMFirmware -VMName $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftUEFICertificateAuthority
+Add-VMDvdDrive -VMName $vm -Path "C:\ISO\debian-13-amd64-netinst.iso"
+Set-VMFirmware -VMName $vm -FirstBootDevice (Get-VMDvdDrive -VMName $vm)
+```
+
+- The Secure Boot template must be **"Microsoft UEFI Certificate
+  Authority"**: with the default "Microsoft Windows" template, Debian's shim
+  is refused.
+- Automatic start action "Always start this virtual machine automatically",
+  automatic stop action "Shut down the guest operating system".
+- Checkpoints are disabled: a checkpoint of a VM with a large image disk
+  keeps growing differencing files.
+
+### 3.4 Image storage disk
+
+Either a **VHDX** on the large disk (simple, the disk stays usable by the
+host for other files):
+
+```powershell
+New-VHD -Path "E:\FOG\fog-images.vhdx" -SizeBytes 2TB -Dynamic
+Add-VMHardDiskDrive -VMName $vm -Path "E:\FOG\fog-images.vhdx"
+```
+
+Or a **physical disk in pass-through**, dedicated to the VM. The disk must be
+offline on the host:
+
+```powershell
+Get-Disk                                   # note the disk number
+Set-Disk -Number 2 -IsOffline $true
+Add-VMHardDiskDrive -VMName $vm -DiskNumber 2
+```
+
+Size: count one backup per PC and per date you want to keep, plus room for
+`fogx-shrink`, which works in a sparse file on the image storage.
+
+### 3.5 Debian 13
+
+Install Debian 13 from the netinst ISO: no desktop, with "SSH server" and
+"standard system utilities". Then:
+
+- give the VM its **static address** (`FOG_SERVER_IP`) outside the DHCP
+  ranges, with the LAN's gateway and DNS;
+- create an administration account with `sudo` (for example `fogadmin`) and
+  put your SSH public key in its `~/.ssh/authorized_keys`: `publish-vm.sh`
+  uses it from the development PC (`FOG_SSH`, `FOG_SSH_KEY` in `site.conf`).
+  `publish-vm.sh` runs `sudo` over a non-interactive SSH session, so this
+  account needs **passwordless sudo** (as in the reference installation),
+  at least while you publish.
+
+Mount the image disk on `/images` **before** installing FOG, so that the
+FOG installer creates its folders on it:
+
+```sh
+lsblk                                   # find the image disk, e.g. /dev/sdb
+sudo mkfs.ext4 -L fog-images /dev/sdb
+sudo mkdir -p /images
+echo 'LABEL=fog-images /images ext4 defaults 0 2' | sudo tee -a /etc/fstab
+sudo mount /images
+```
+
+Then [install FOG](#5-install-fog-161). In `site.conf`:
+
+```sh
+STORAGE=local
+IMAGES_DIR=/images
+NFS_EXPORT=
+```
+
+## 4. Variant B: a NAS as storage node (NFS)
+
+The images are on a NAS share; the NAS is declared as FOG's **master storage
+node**, and PCs read and write the images there directly over NFS. The FOG
+server (a VM on the NAS's hypervisor, on Hyper-V, or any Debian machine)
+stays small. This is how the reference installation runs, with a Synology NAS
+under DSM 7; the menu names below are DSM's.
+
+Why not mount the NAS share in the FOG server and re-export it: the Linux
+NFS server handles an export of an NFS mount point badly.
+
+### 4.1 NAS settings
+
+1. **A shared folder** for the images, for example `fog-images`, with the
+   **recycle bin disabled**.
+2. **A dedicated NAS account**, for example `fogproject`, with an
+   **alphanumeric password**: `$` and `/` break FOG. Permissions on the share:
+   administrators and this account read/write, nothing else.
+3. **Folder tree** to create on the share (from a PC over SMB, for example):
+   - an empty `.mntcheck` at the root and in `dev/` (FOS refuses to work
+     without them: "Could not verify mount point");
+   - `dev/postinitscripts/` (fogx's loader goes there: a capture mounts only
+     `dev/`, a restore mounts the root, and FOS also looks in
+     `dev/postinitscripts`);
+   - `postdownloadscripts/fog.postdownload`, empty (optional, but avoids an
+     error when FOS starts).
+4. **SFTP**: Control Panel → File Services → FTP → SFTP → enable, port 22.
+   Restrict the SFTP application privilege to the FOG account (and the
+   administrators). FOG 1.6 uses SFTP at the end of a capture to rename
+   `dev/<MAC>` to `<image>` (FOG 1.5 used FTP).
+5. **NFS**: File Services → NFS → enable (NFSv3 included). NFS rule on the
+   share:
+   - client: the LAN subnet;
+   - read/write;
+   - squash: **"Map all users to admin"**;
+   - asynchronous;
+   - allow connections from non-privileged ports;
+   - **"Allow users to access mounted subfolders" ticked** (PCs mount
+     `…/<share>/dev`).
+
+   About squash: FOG tutorials use "No mapping" (root). The reference
+   installation maps to admin (no root on the NAS, in line with FOG's
+   security advisory that moves to `all_squash`). If a capture fails at the
+   final move, go back to "No mapping".
+6. **FTP**: not needed with FOG 1.6 and a single storage node (FTP is only
+   used for replication). Enable it only if a test asks for it.
+
+Repeated login failures of the FOG account can get the FOG server's address
+banned by the NAS's automatic blocking (DSM: Auto Block): type the password
+carefully.
+
+### 4.2 Tests from the FOG server, before the first capture
+
+```sh
+showmount -e 192.0.2.20
+sudo mount -t nfs 192.0.2.20:/path/to/fog-images/dev /mnt && ls -a /mnt   # must show .mntcheck
+sudo umount /mnt
+sftp fogproject@192.0.2.20         # then: ls /fog-images/dev
+```
+
+On Synology, the NFS path is the share's full path on the volume
+(`/volumeN/<share>`), while SFTP shows the shares at its root
+(`/<share>`).
+
+### 4.3 FOG storage node
+
+After [installing FOG](#5-install-fog-161): FOG web interface → Storage Management → **Create New Storage Node**:
+
+- IP address: the **NAS's** address (not the FOG server's);
+- Image Path: the share's full NFS path, **with the trailing `/`**
+  (Synology: `/volumeN/<share>/`);
+- FTP Path: the share as SFTP sees it (Synology: `/<share>`); in FOG 1.6 it
+  is used as the SFTP path;
+- management user and password: the NAS's FOG account;
+- Is Master Node: yes; storage group: `default`.
+
+FOG server's own node (`DefaultMember`): untick Master, set max clients to 0
+and disable it, so that the replication service does not copy the images
+back to the server.
+
+Expected and harmless: the dashboard shows errors for the disk space and
+bandwidth of the NAS node (the NAS does not have FOG's `status/*.php` pages).
+
+In `site.conf`:
+
+```sh
+STORAGE=nfs
+IMAGES_DIR=/mnt/fogx-images            # where the server scripts mount the share
+NFS_EXPORT=192.0.2.20:/path/to/fog-images
+```
+
+## 5. Install FOG 1.6.1
+
+On the Debian 13 server, as root.
+
+1. **Static address** (if not set during the Debian installation), outside
+   the DHCP ranges.
+2. **IPv6** (optional): the reference installation disabled it, the server
+   not being behind any firewall:
+
+   ```sh
+   printf 'net.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\n' \
+       > /etc/sysctl.d/90-disable-ipv6.conf
+   sysctl --system
+   ```
+
+   **(to be checked: the exact content of that file was not recorded.)**
+   With IPv6 disabled, the TFTP server must listen on IPv4 only (step 5).
+3. **FOG 1.6.1** from the official repository, `stable` channel:
+
+   ```sh
+   apt install -y git
+   git clone https://github.com/FOGProject/fogproject.git /root/fogproject
+   cd /root/fogproject/bin
+   ./installfog.sh -Y --channel stable
+   ```
+
+   The reference installation used exactly `installfog.sh -Y --channel
+   stable` from a clone in `/root/fogproject` **(to be checked: the location
+   of `installfog.sh` in the 1.6 tree, and the options, in the official
+   install guide; see [Sources](#13-sources))**. Answers wanted: **no DHCP
+   service** on the FOG server and no proxy DHCP of its own (fogx sets up
+   the proxy DHCP; `install.sh` warns if FOG's `ltsp.conf` exists), HTTPS for
+   the web interface, HTTP for the network boot. Add `--boot-delay 10` to
+   keep the 10-second boot delay of [section 7](#7-network-boot-pxe) across
+   reinstallations. If the installer asks you to open the web interface to
+   install or update the database schema, do so, then continue.
+4. **Web interface** `https://192.0.2.10/fog/management`: change the password
+   of the `fog` account.
+5. **TFTP** (`tftpd-hpa`): with IPv6 disabled, in `/etc/default/tftpd-hpa`,
+   set `TFTP_ADDRESS="0.0.0.0:69"` (with `":69"` alone, the first request
+   failed). Optional: add `-vvv` to `TFTP_OPTIONS` for a detailed log. Then
+   `systemctl restart tftpd-hpa`.
+6. **FOG settings** (FOG Configuration → FOG Settings):
+   - `FOG_CHANGE_HOSTNAME_EARLY` = **0**: otherwise FOS renames Windows to
+     the FOG host name at every restore. The FOG host name can then differ
+     from the Windows name. **(to be checked: the reference installation
+     changed it directly in the database, table `globalSettings`.)**
+   - `FOG_PXE_MENU_TIMEOUT` = 15: time to choose a FOG menu entry (for
+     example to enrol the Secure Boot key). **(to be checked: in the reference
+     installation the new value did not show at once; 15 s were observed
+     later.)**
+7. **Check the image storage tree**. Variant A: the FOG installer should
+   have created `/images` with `.mntcheck`, `dev/.mntcheck`,
+   `dev/postinitscripts/` and `postdownloadscripts/` **(to be checked)**:
+
+   ```sh
+   ls -a /images /images/dev /images/dev/postinitscripts /images/postdownloadscripts
+   ```
+
+   Create what is missing, as listed in [section 4.1](#41-nas-settings).
+   Variant B: create the NAS storage node ([section 4.3](#43-fog-storage-node)).
+
+## 6. Install fogx (`install.sh`)
+
+Copy the repository to the FOG server (for example with `git clone` or
+`scp`), create `site.conf` from `site.conf.example` at its root, then run
+`install.sh` as root from that copy:
+
+```sh
+cp site.conf.example site.conf      # then edit it
+sudo ./fos-extension/server/install.sh ./site.conf
+```
+
+`install.sh` downloads nothing. It first checks `site.conf`, that FOG is
+installed, that `FOG_SERVER_IP` is an address of this server (its interface
+becomes the proxy DHCP's interface), and that the commands it needs are
+there; otherwise it stops and names the packages to install, for example:
+
+```sh
+sudo apt install dnsmasq mariadb-client python3 xz-utils cpio cron nfs-common
+```
+
+(`nfs-common` only for `STORAGE=nfs`: `install.sh` and `fogx-shrink` mount
+the NAS share.) Then it installs:
+
+| Installed | Role |
+| --- | --- |
+| `/etc/fogx/fogx.conf` | the values of `site.conf` used on the server (same names, shell syntax), read by the server scripts |
+| `$IMAGES_DIR/dev/postinitscripts/fog.postinit`, `fogx.sh` | fogx itself, loaded by FOS at the start of every task. FOG's original `fog.postinit` (a template that does nothing) is kept once as `fog.postinit.before-fogx`. With `STORAGE=nfs`, the NAS share is mounted on `IMAGES_DIR` for the copy, then unmounted |
+| `/etc/dnsmasq.d/fog-proxy.conf` | the proxy DHCP, rendered from `fos-extension/server/fog-proxy.conf.in` (`FOG_SERVER_IP`, `LAN_NETMASK`, interface), checked with `dnsmasq --test`; dnsmasq enabled and restarted when it changed |
+| `/usr/local/sbin/fogx-pxe-sync`, `fogx-pxe-sync.timer` (10 s) | boot file per PC (`fogx_pxe=` profiles): list in `/etc/fogx/pxe-hosts`, state in `https://<server>/fogx-status/pxe.json`, which FogBackup waits for before restarting a PC |
+| `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe` (every minute) | removes one-shot host arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress |
+| `/usr/local/sbin/fogx-events`, `fogx-events.timer` (15 s) | FOG events in `https://<server>/fogx-status/events.json`, for the optional notifications |
+| `/usr/local/sbin/fogx-shrink` | reduced copy of an image for a smaller disk, run on demand: `sudo fogx-shrink <image>` |
+| `/var/www/html/fogx-status/` | state files read by FogBackup |
+
+If FOG's installer set up its own proxy DHCP (`/etc/dnsmasq.d/ltsp.conf`),
+`install.sh` warns: remove that file, two proxies would conflict. It also
+warns when FOG was installed with another address than `FOG_SERVER_IP`.
+
+`install.sh` is idempotent: run it again after changing `site.conf` or
+updating the repository; unchanged files are left alone. fogx is used from
+the next task on, nothing to restart. A FOS task shows "fogx loaded" at its
+start when the loader ran; if it did not (files missing, NFS mount failed),
+FOS does its own "Everything" capture, data partitions included: slow, but
+nothing is destroyed. Details of each component:
+[fos-extension/README.md](../fos-extension/README.md).
+
+## 7. Network boot (PXE)
+
+The proxy DHCP (dnsmasq, from the FOG 1.6 "Proxy DHCP" documentation) does
+no DNS (`port=0`) and listens on ports 67 and 4011 of the LAN interface. It
+sends:
+
+| Client | File |
+| --- | --- |
+| Legacy BIOS | `undionly.kkpxe` |
+| UEFI x64 | `snponly.efi` (FOG 1.6 iPXE), or the file of the PC's profile |
+| UEFI 32-bit | `i386-efi/snponly.efi` |
+
+Profiles, set per PC by the FOG host argument `fogx_pxe=<profile>`
+(FogBackup sets it from its analysis of the PC; for a special case, write it
+by hand in FOG):
+
+| Profile | File | Use |
+| --- | --- | --- |
+| none | `snponly.efi` | general case |
+| `secureboot` | `secureboot/snponly-shimx64.efi` | Secure Boot on: Microsoft-signed shim (UEFI CA 2011 and 2023), signed iPXE, FOS kernel signed by FOG's key |
+| `secureboot-ipxe` | `secureboot/ipxe-shimx64.efi` | same, with iPXE's own network drivers (if the firmware's network does not come up) |
+| `ipxe-1.5.9` | `old-1.5.9/snponly.efi` | older iPXE for firmware that hangs with the recent one ([section 11](#11-special-pcs-and-firmware-pitfalls)) |
+
+Optional: links `<file>.0` in `/tftpboot`, in case a client asks for that
+name.
+
+**10-second delay before iPXE's DHCP request** (recommended). With some
+Realtek network cards behind a small switch, iPXE sent its DHCP request
+before the link was really up; the server never received it and the PC went
+back to Windows. The delay is the `FOG-BOOT-DELAY` block of
+`/tftpboot/autoexec.ipxe`: uncomment its two lines `echo Sleeping…` and
+`sleep 10`.
+
+- That file is **hard-linked** in 5 folders (`/`, `i386-efi/`, `arm64-efi/`,
+  `secureboot/`, `secureboot/arm64-efi/`): the delay applies to every EFI
+  boot, signed chain included, and every network boot takes 10 s longer.
+- Edit it **in place** (`cat new > autoexec.ipxe`), never with `sed -i`,
+  which would break the links. Keep a copy of the original.
+- **A FOG reinstallation rewrites this block.** To keep the delay, run
+  `installfog.sh --boot-delay 10`, which also applies it to legacy BIOS PCs.
+
+Log of the proxy: `journalctl -u dnsmasq` (`log-dhcp` is on); log of
+`fogx-pxe-sync`: `/var/log/fogx-pxe-sync.log` (changes only).
+
+## 8. Secure Boot
+
+FOG 1.6.1 ships the signed chain in `/tftpboot/secureboot/`: Microsoft-signed
+shim, signed iPXE, and a FOS kernel signed by the "FOG Secure Boot CA" key
+(issued by "FOG Server CA", generated by your installation). Nothing to add
+on the server.
+
+- A PC with Secure Boot on gets the `secureboot` profile (FogBackup sets it).
+- It must **enrol FOG's key once** (MOK). Without it, the firmware refuses
+  the FOS kernel: "Verification failed: Security Policy Violation".
+- FOG's own "Enroll Secure Boot" task does **not** work with Secure Boot on
+  (it starts FOS, which is signed by the key to enrol). The working way is
+  FogBackup's **Trust FOG**: `secureboot` profile, network boot, FOG menu →
+  **Enroll Secure Boot Key (MOK attended setup)** → blue MokManager screen
+  (a key within 10 s) → Enroll key from disk → "iPXE" volume → `MOK.der` →
+  Continue → Yes → Reboot. FOG records `mok-pending`; the user's confirmation
+  in FogBackup sets the host to `mok` (API, field `sbenrollvia`). Step by
+  step: [GUIDE.md](GUIDE.md#secure-boot-have-fog-trusted-once-per-pc).
+- Never use "Reset Secure Boot keys to factory defaults" in a PC's BIOS: it
+  removes the Microsoft 2023 certificates added by Windows Update.
+
+## 9. FogBackup
+
+### 9.1 FOG account for FogBackup
+
+FogBackup uses the FOG 1.6 REST API with a Bearer token. The API must be
+enabled in FOG **(to be checked: where, in the 1.6 web interface)**.
+
+1. Create a **role** `FogBackup` with these permissions: `host.view`,
+   `host.create`, `host.edit`, `host.task`, `image.view`, `image.create`,
+   `image.task`, `macaddressassociation.view`, `storagegroup.view`,
+   `task.view`, `task.task`. None of the built-in roles fits (Technician
+   cannot create images, Administrator gives everything). **(to be checked:
+   the reference installation created this role in the database; check
+   whether the web interface can do it.)**
+2. Create a FOG user `fogbackup` with this role.
+3. User Management → `fogbackup` → **API**: create a token (it starts with
+   `fog_`). It is entered once per PC in FogBackup's Settings, where Windows
+   encrypts it for that PC. Never put it in the repository.
+
+### 9.2 FOG's root certificate
+
+FogBackup trusts only the FOG server's own certificate authority. Download it
+from `https://192.0.2.10/fog/management/other/ca.cert.der` and save it at the
+repository root as `fog-root-ca.cer` (the `FOG_ROOT_CA` value of `site.conf`;
+`*.cer` files are never committed). The chain is: server certificate →
+"FOG Web CA" → "FOG Server CA". FOG publishes no revocation list, so
+FogBackup does not check revocation.
+
+### 9.3 Publish FogBackup on the FOG server
+
+On a development PC with the **.NET 10 SDK**, **Git Bash** and SSH access to
+the FOG server (`FOG_SSH`, `FOG_SSH_KEY`, optional `FOG_SSH_HOSTKEY_ALIAS` in
+`site.conf`):
+
+```sh
+fogbackup/tools/publish-vm.sh
+```
+
+It reads `site.conf` at the repository root (no arguments), builds a
+self-contained `FogBackup.exe` (`dotnet publish -c Release`) with the server
+address (`https://$FOG_SERVER_IP/fog`) and the root authority
+(`FOG_ROOT_CA`) embedded, and puts on the server, in
+`/var/www/html/fogbackup/`:
+
+- `FogBackup.exe`, written to a temporary file then renamed (a download in
+  progress never sees a half-written file), after checking its SHA-256;
+- `version.json` (version, SHA-256, size, date, commit);
+- `Get-FogBackup.bat`, with the server address filled in (the repository's
+  copy holds a `@FOG_SERVER_IP@` marker and is not usable as is).
+
+A local copy goes to `fogbackup/publish/FogBackup.exe`. Without the `FogServer` and `FogRootCa`
+properties, FogBackup still builds: the server address is empty and there
+is no embedded authority; both are then entered in Settings.
+
+Run it again after every FogBackup version change (`<Version>` in
+`fogbackup/src/FogBackup.csproj`).
+
+### 9.4 On the PCs
+
+PCs get FogBackup with **`Get-FogBackup.bat`**
+(`http://192.0.2.10/fogbackup/Get-FogBackup.bat`): it downloads
+`FogBackup.exe` to the Desktop and checks its hash against `version.json`.
+Browsers block `.exe` downloads; the .bat does not. The rest is in the
+[guide](GUIDE.md#start-fogbackup). Component details:
+[fogbackup/README.md](../fogbackup/README.md).
+
+## 10. Notifications (optional)
+
+To be told when a backup, a restore or a reduced copy starts, ends or fails:
+
+- on the FOG server, `fogx-events` (installed by `install.sh`) writes the
+  last 50 events to `https://<server>/fogx-status/events.json` (host and
+  image names, times, durations: nothing secret);
+- `notify/fog_notify.py` reads that file every 15 s and relays new events
+  to an HTTP endpoint (`NOTIFY_URL` in `site.conf`; empty: disabled). It can
+  run in a container (`notify/compose.yaml`) on any machine of the LAN.
+
+Details and the endpoint's contract: [notify/README.md](../notify/README.md).
+
+## 11. Special PCs and firmware pitfalls
+
+- **ASUS X201EP** (AMI BIOS of 2014, UEFI only, no CSM): black screen, iPXE
+  hangs at once with **every** iPXE of FOG 1.6 (`snponly`, `ipxe`, `snp`,
+  `realtek`). It works with the iPXE of **FOG 1.5.9** (iPXE 1.20.1, 2020):
+  profile `fogx_pxe=ipxe-1.5.9`, file `/tftpboot/old-1.5.9/snponly.efi`,
+  extracted from the FOG repository:
+
+  ```sh
+  mkdir -p /tftpboot/old-1.5.9
+  git -C /root/fogproject show 1.5.9:packages/tftp/snponly.efi > /tftpboot/old-1.5.9/snponly.efi
+  ```
+
+  `install.sh` does not provide this file. With this
+  iPXE, the FOG menu cursor is invisible and "Boot from hard disk" does not
+  hand over: Windows Boot Manager must stay first in the boot order, and the
+  network boot goes through the firmware's Boot Override. Other old
+  firmware with the same symptom: try the same profile.
+- **HP ProDesk 400 G3**: also boots in legacy BIOS PXE (`undionly.kkpxe`)
+  unless set to UEFI: Advanced → Option ROM Launch Policy → **All UEFI**.
+- **Realtek network cards**: see the 10-second boot delay
+  ([section 7](#7-network-boot-pxe)).
+- **First start after a restore with wipe**: the firmware's "Windows Boot
+  Manager" entry may point to the old EFI partition. fogx checks it with
+  `efibootmgr` and creates the entry if needed ("fogx: creating the UEFI boot
+  entry for Windows"). Otherwise, Windows recreates it at its first start
+  (from F12 → Windows Boot Manager, or a rescue tool able to start an
+  installed Windows).
+- **Smaller disk with a moved Recovery partition**: WinRE may end up
+  disabled (`reagentc /info`); `reagentc /disable` then `reagentc /enable`
+  turns it back on.
+- **Secure Boot keys**: never reset them to factory defaults (see
+  [section 8](#8-secure-boot)).
+- **BitLocker / device encryption**: must be off before a backup.
+- **Wi-Fi**: no network boot; laptops need a PXE-capable USB Ethernet
+  adapter.
+
+## 12. Backing up the FOG server
+
+FOG's MariaDB database is a register (hosts, images, tasks, storage nodes);
+the images themselves are files on the storage. Back it up with FOG
+Configuration → **Configuration Save**, or `mysqldump fog`, and keep the
+dump on the image storage. Keep `/etc/fogx/fogx.conf` and your `site.conf`
+too.
+
+## 13. Sources
+
+- FOG 1.6 installation: <https://docs.fogproject.org/en/latest/1.6/installation/server/install-fog-server>
+- FOG 1.6 storage node (SFTP): <https://docs.fogproject.org/en/latest/1.6/management/web/storage-node>
+- FOG 1.6 proxy DHCP: <https://docs.fogproject.org/en/latest/1.6/installation/network-setup/proxy-dhcp>
+- Synology as FOG master node (forum, FOG 1.5.4): <https://forums.fogproject.org/topic/12168/fog-1-5-4-how-to-setup-nas-synology-diskstation-as-master-node>
+- Synology DHCP Server and remote PXE: <https://kb.synology.com/en-global/DSM/help/DhcpServer/connection_network_dhcp_server?version=7>

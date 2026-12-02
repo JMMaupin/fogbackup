@@ -1,0 +1,31 @@
+# fog-notify: relays the FOG server's events (backups, restores, reduced
+# copies) to an HTTP notification endpoint. Optional; see README.md.
+# Example for any Docker host. Put in the same folder as this file:
+#   fog_notify.py, fog-root-ca.cer (FOG's root authority), and a .env file
+#   (mode 600) holding NOTIFY_TOKEN=... if the endpoint wants a token.
+# Then: docker compose up -d
+services:
+  fog-notify:
+    image: python:3.12-alpine
+    container_name: fog-notify
+    restart: unless-stopped
+    # Only if NOTIFY_URL is on the Docker host's loopback (127.0.0.1):
+    # network_mode: host
+    # Optional: run as the owner of the folder (uid:gid)
+    # user: "1000:1000"
+    environment:
+      EVENTS_URL: https://192.0.2.10/fogx-status/events.json
+      EVENTS_CA: /app/fog-root-ca.cer
+      NOTIFY_URL: http://192.0.2.20:8080/notify
+      # Read from .env next to this file; empty: no Authorization header
+      NOTIFY_TOKEN: ${NOTIFY_TOKEN:-}
+      # NOTIFY_LINK: /
+      POLL_INTERVAL: "15"
+      DATA_DIR: /app/data
+      # Time of the log lines (POSIX rule: works without tzdata)
+      TZ: UTC0
+    volumes:
+      - ./fog_notify.py:/app/fog_notify.py:ro
+      - ./fog-root-ca.cer:/app/fog-root-ca.cer:ro
+      - ./data:/app/data
+    command: ["python3", "-u", "/app/fog_notify.py"]

@@ -1,0 +1,42 @@
+# site.conf — the values of one installation.
+# Copy this file to site.conf (never committed: see .gitignore) and edit it.
+# Shell syntax: read by the scripts on the development PC (Git Bash) and by
+# fos-extension/server/install.sh on the FOG server.
+# The addresses below are documentation examples (RFC 5737), not defaults.
+
+# ---------------------------------------------------------------- network
+# FOG server (Debian VM) address on the LAN. PCs boot from it over the network.
+FOG_SERVER_IP=192.0.2.10
+# LAN netmask, used by the proxy DHCP (dnsmasq) that serves the network boot.
+LAN_NETMASK=255.255.255.0
+
+# ---------------------------------------------------------------- SSH from the development PC
+# Account on the FOG server used by fogbackup/tools/publish-vm.sh (needs sudo).
+FOG_SSH=fogadmin@192.0.2.10
+FOG_SSH_KEY=~/.ssh/id_ed25519
+# Optional: name under which the server's host key is stored in known_hosts.
+FOG_SSH_HOSTKEY_ALIAS=
+
+# ---------------------------------------------------------------- image storage
+# local: images on a disk of the FOG server itself (FOG's own storage node,
+#        for example a large VHDX on a Hyper-V host) ;
+# nfs:   images on a NAS share; the NAS is FOG's storage node.
+STORAGE=local
+# Where the images are, seen from the FOG server: FOG's /images when local,
+# the mount point of the NAS share when nfs. fogx is loaded by FOS from
+# $IMAGES_DIR/dev/postinitscripts.
+IMAGES_DIR=/images
+# nfs only: the NAS export, "address:/path".
+NFS_EXPORT=
+
+# ---------------------------------------------------------------- FogBackup
+# FOG's root certificate authority, embedded in FogBackup.exe so that it trusts
+# this server only. Download it from https://<FOG_SERVER_IP>/fog/management/other/ca.cert.der
+# Path relative to the repository root, or absolute. Empty: FogBackup asks for it
+# in Settings.
+FOG_ROOT_CA=fog-root-ca.cer
+
+# ---------------------------------------------------------------- notifications (optional)
+# notify/fog_notify.py relays FOG events (backup started, finished, failed) to
+# an HTTP endpoint. Leave empty to disable.
+NOTIFY_URL=

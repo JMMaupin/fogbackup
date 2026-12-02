@@ -1,0 +1,72 @@
+<UserControl x:Class="FogBackup.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Settings" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock FontSize="14" Opacity="0.75" Text="Connection to the FOG server." />
+        </StackPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <TextBlock x:Name="TestResult" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="TestButton" Content="Test connection" Padding="18,6" Margin="0,0,8,0" Click="Test_Click" />
+                <Button x:Name="SaveButton" Content="Save" Padding="18,6" Style="{DynamicResource AccentButtonStyle}" Click="Save_Click" />
+            </StackPanel>
+        </DockPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+            <StackPanel>
+                <!-- Server -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Label Target="{Binding ElementName=ServerBox}" Padding="0" Margin="0,0,0,6">
+                            <TextBlock Text="FOG server address" FontWeight="SemiBold" />
+                        </Label>
+                        <TextBox x:Name="ServerBox" />
+                        <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" Text="For example https://192.0.2.10/fog" />
+
+                        <TextBlock Text="Server certificate authority" FontWeight="SemiBold" Margin="0,16,0,6" />
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Choose file…" Padding="12,4" Margin="8,0,0,0" Click="ChooseCa_Click" />
+                                <Button x:Name="BuiltInCaButton" Content="Use built-in" Padding="12,4" Margin="8,0,0,0" Click="BuiltInCa_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="CaText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Only a server whose certificate is signed by this authority is accepted. FOG serves it at https://&lt;FOG server&gt;/fog/management/other/ca.cert.der" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Access key -->
+                <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button x:Name="RemoveKeyButton" DockPanel.Dock="Right" Content="Remove key" Padding="12,4" Click="RemoveKey_Click" />
+                            <StackPanel>
+                                <TextBlock Text="Access key" FontWeight="SemiBold" />
+                                <TextBlock x:Name="KeyStatus" FontSize="13" />
+                            </StackPanel>
+                        </DockPanel>
+                        <Label Target="{Binding ElementName=KeyBox}" Padding="0" Margin="0,6,0,6">
+                            <TextBlock x:Name="KeyLabel" Text="Paste a new access key" />
+                        </Label>
+                        <PasswordBox x:Name="KeyBox" />
+                        <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Issued in FOG: User Management › user › API › Issue Token. It starts with fog_. The key is encrypted by Windows for this PC only and is never shown again." />
+
+                        <Border x:Name="PlainFileBanner" Style="{StaticResource WarnBanner}" Margin="0,12,0,0" Visibility="Collapsed">
+                            <DockPanel>
+                                <Button x:Name="PlainButton" DockPanel.Dock="Right" Content="Import and delete it" Padding="12,4" Click="ImportPlain_Click"
+                                        Style="{StaticResource BannerButton}" />
+                                <TextBlock x:Name="PlainText" FontSize="13" Foreground="#7A4B00" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Text="A plain-text key file (fogbackup.token) is next to FogBackup.exe." />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

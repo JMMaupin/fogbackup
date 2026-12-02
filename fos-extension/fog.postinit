@@ -1,0 +1,29 @@
+#!/bin/bash
+# Run by FOS (fog script) at the start of each task, before the capture or the
+# restore, from dev/postinitscripts/ of the storage node (mounted over NFS).
+# Loads the fogx extension (see fogx.sh): copies it into RAM, then adds a
+# line at the end of funcs.sh, which fog.upload and fog.download read again.
+# No effect on ordinary tasks: fogx only acts with the host argument
+# fogx=os (capture) or an image that contains d1.fogx (restore).
+if [[ -r ${postinitpath}fogx.sh ]]; then
+    cp -f "${postinitpath}fogx.sh" /usr/share/fog/lib/fogx.sh
+    grep -q 'fogx\.sh' /usr/share/fog/lib/funcs.sh || echo '[[ -r /usr/share/fog/lib/fogx.sh ]] && . /usr/share/fog/lib/fogx.sh' >>/usr/share/fog/lib/funcs.sh
+    echo -n "fogx loaded, "
+fi
+
+# Secure Boot enrollment ("Enroll Secure Boot" task, mode=enrollsb): FOS
+# prepares a key request (MOK) then reboots. The blue MokManager screen that
+# asks to confirm it only appears if the PC goes through the shim again, hence
+# through the network; otherwise it boots Windows and the request stays pending.
+# So the next boot (BootNext) is set to the entry that has just been used
+# (BootCurrent): the network boot. MokManager then reboots normally
+# (into Windows), BootNext having been used once.
+if [[ $mode == enrollsb && -d /sys/firmware/efi ]] && command -v efibootmgr >/dev/null 2>&1; then
+    [[ -n $(ls -A /sys/firmware/efi/efivars 2>/dev/null) ]] || mount -t efivarfs efivarfs /sys/firmware/efi/efivars >/dev/null 2>&1
+    fogx_bootcur=$(efibootmgr 2>/dev/null | awk '/^BootCurrent:/ { print $2 }')
+    if [[ -n $fogx_bootcur ]] && efibootmgr -q -n "$fogx_bootcur" >/dev/null 2>&1; then
+        echo -n "fogx: next boot = network ($fogx_bootcur), "
+    else
+        echo -n "fogx: BootNext not set, "
+    fi
+fi

@@ -1,0 +1,12 @@
+# Network boot profiles per PC: synchronization every 10 s
+# (see /usr/local/sbin/fogx-pxe-sync)
+[Unit]
+Description=fogx: network boot profiles per PC
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

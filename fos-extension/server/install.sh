@@ -1,0 +1,263 @@
+#!/bin/bash
+# install.sh — installs the fogx server components on a FOG 1.6.1 server.
+#
+#   sudo ./fos-extension/server/install.sh ./site.conf
+#
+# Run as root on the FOG server itself, from a copy of the repository, once
+# FOG 1.6.1 is installed. It reads site.conf (copy of site.conf.example, at the
+# root of the repository) and installs:
+#
+#   /etc/fogx/fogx.conf                   settings read by the server scripts
+#   /usr/local/sbin/fogx-shrink           fogx-shrink.sh
+#   /usr/local/sbin/fogx-pxe-sync         fogx-pxe-sync.sh, fogx-pxe-sync.timer (10 s)
+#   /usr/local/sbin/fogx-events           fogx-events.py, fogx-events.timer (15 s)
+#   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, /etc/cron.d/fogx-clear-wipe
+#   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
+#   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
+#   /etc/fogx/pxe-hosts                   created empty, then kept by fogx-pxe-sync
+#   /var/www/html/fogx-status/            state files read by FogBackup
+#   $IMAGES_DIR/dev/postinitscripts/      fog.postinit and fogx.sh, loaded by FOS
+#
+# With STORAGE=nfs, the NAS share (NFS_EXPORT) is mounted on IMAGES_DIR for the
+# copy of the postinit scripts, then unmounted if this script mounted it.
+#
+# Idempotent: run it again after any change to the repository or to site.conf;
+# files whose content did not change are left alone. Nothing is downloaded:
+# missing packages are reported, to be installed with apt first.
+
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)   # fos-extension/server
+EXT_DIR=$(dirname "$HERE")                             # fos-extension
+FOG_WEB=/var/www/html/fog
+STATUS_DIR=/var/www/html/fogx-status
+CONF_DIR=/etc/fogx
+SBIN=/usr/local/sbin
+UNIT_DIR=/etc/systemd/system
+DNSMASQ_CONF=/etc/dnsmasq.d/fog-proxy.conf
+CRON_FILE=/etc/cron.d/fogx-clear-wipe
+
+say()  { echo "==> $*"; }
+info() { echo "    $*"; }
+warn() { echo "    WARNING: $*" >&2; }
+die()  { echo "install.sh: $*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- cleanup
+TMP_DIR=""
+MOUNTED_HERE=""
+cleanup() {
+    [[ -n $TMP_DIR ]] && rm -rf "$TMP_DIR"
+    if [[ -n $MOUNTED_HERE ]]; then
+        umount "$MOUNTED_HERE" && echo "==> Unmounted $MOUNTED_HERE"
+    fi
+    return 0
+}
+trap cleanup EXIT
+
+# install_file <source> <destination> <mode>: copies the file only when its
+# content or its mode differ, and says what it did. FILE_CHANGED is set to 1
+# when the file was copied, 0 otherwise.
+FILE_CHANGED=0
+install_file() {
+    local src=$1 dst=$2 mode=$3
+    if [[ -f $dst ]] && cmp -s "$src" "$dst" && [[ $(stat -c %a "$dst") == "$mode" ]]; then
+        info "unchanged  $dst"
+        FILE_CHANGED=0
+        return 0
+    fi
+    mkdir -p "$(dirname "$dst")"
+    install -m "$mode" "$src" "$dst"
+    info "installed  $dst"
+    FILE_CHANGED=1
+}
+
+# ---------------------------------------------------------------- checks
+[[ $# -eq 1 ]] || die "usage: sudo $0 <path to site.conf>"
+[[ $EUID -eq 0 ]] || die "must be run as root (sudo)"
+SITE_CONF=$1
+[[ -r $SITE_CONF ]] || die "$SITE_CONF not found (copy site.conf.example to site.conf and edit it)"
+[[ -d $FOG_WEB ]] || die "FOG is not installed on this server ($FOG_WEB not found): install FOG 1.6.1 first"
+for f in fogx.sh fog.postinit; do
+    [[ -r $EXT_DIR/$f ]] || die "$EXT_DIR/$f not found: run this script from a complete copy of the repository"
+done
+
+say "Reading $SITE_CONF"
+# Only the values used on the FOG server are kept; values already in the
+# environment must not stand in for missing lines of site.conf.
+unset FOG_SERVER_IP LAN_NETMASK STORAGE IMAGES_DIR NFS_EXPORT
+set +u
+# shellcheck source=/dev/null
+. "$SITE_CONF"
+set -u
+FOG_SERVER_IP=${FOG_SERVER_IP:-}
+LAN_NETMASK=${LAN_NETMASK:-}
+STORAGE=${STORAGE:-}
+IMAGES_DIR=${IMAGES_DIR:-}
+NFS_EXPORT=${NFS_EXPORT:-}
+
+missing=()
+[[ -n $FOG_SERVER_IP ]] || missing+=(FOG_SERVER_IP)
+[[ -n $LAN_NETMASK ]] || missing+=(LAN_NETMASK)
+[[ -n $STORAGE ]] || missing+=(STORAGE)
+[[ -n $IMAGES_DIR ]] || missing+=(IMAGES_DIR)
+[[ $STORAGE == nfs && -z $NFS_EXPORT ]] && missing+=(NFS_EXPORT)
+(( ${#missing[@]} == 0 )) || die "site.conf is incomplete, missing: ${missing[*]}"
+
+ipv4_re='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+[[ $FOG_SERVER_IP =~ $ipv4_re ]] || die "FOG_SERVER_IP=$FOG_SERVER_IP is not an IPv4 address"
+[[ $LAN_NETMASK =~ $ipv4_re ]] || die "LAN_NETMASK=$LAN_NETMASK is not a netmask such as 255.255.255.0"
+case $STORAGE in
+    local|nfs) ;;
+    *) die "STORAGE=$STORAGE: expected local or nfs" ;;
+esac
+[[ $IMAGES_DIR == /* && $IMAGES_DIR != *[[:space:]]* ]] || die "IMAGES_DIR=$IMAGES_DIR must be an absolute path without spaces"
+IMAGES_DIR=${IMAGES_DIR%/}
+[[ -n $IMAGES_DIR ]] || die "IMAGES_DIR cannot be /"
+if [[ $STORAGE == nfs ]]; then
+    [[ $NFS_EXPORT =~ ^[^:[:space:]]+:/[^[:space:]]*$ ]] || die "NFS_EXPORT=$NFS_EXPORT: expected address:/path"
+fi
+
+# The proxy DHCP listens on the interface that carries FOG_SERVER_IP.
+LAN_INTERFACE=$(ip -o -4 addr show | awk -v ip="$FOG_SERVER_IP" '{ split($4, a, "/"); if (a[1] == ip) { print $2; exit } }')
+[[ -n $LAN_INTERFACE ]] || die "FOG_SERVER_IP=$FOG_SERVER_IP is not an address of this server (site.conf still holds the example address?)"
+
+# FOG keeps the address it was installed with in /opt/fog/.fogsettings.
+if [[ -r /opt/fog/.fogsettings ]]; then
+    fog_ip=$(awk -F"'" '/^ipaddress=/ { print $2; exit }' /opt/fog/.fogsettings)
+    if [[ -n $fog_ip && $fog_ip != "$FOG_SERVER_IP" ]]; then
+        warn "FOG was installed with the address $fog_ip, site.conf says $FOG_SERVER_IP"
+    fi
+fi
+
+# Commands the fogx components need (packages to install with apt otherwise).
+need=()
+for c in dnsmasq mysql python3 systemctl xz cpio losetup chroot sha256sum; do
+    command -v "$c" >/dev/null 2>&1 || need+=("$c")
+done
+[[ $STORAGE == nfs ]] && ! command -v mount.nfs >/dev/null 2>&1 && need+=(mount.nfs)
+if (( ${#need[@]} > 0 )); then
+    pkgs=()
+    for c in "${need[@]}"; do
+        case $c in
+            dnsmasq) pkgs+=(dnsmasq) ;;
+            mysql) pkgs+=(mariadb-client) ;;
+            python3) pkgs+=(python3) ;;
+            xz) pkgs+=(xz-utils) ;;
+            cpio) pkgs+=(cpio) ;;
+            mount.nfs) pkgs+=(nfs-common) ;;
+            *) pkgs+=("($c)") ;;
+        esac
+    done
+    die "missing commands: ${need[*]}. Install them first, for example: apt install ${pkgs[*]}"
+fi
+[[ -d /etc/cron.d ]] || die "/etc/cron.d not found: install cron first (apt install cron)"
+
+info "FOG server     $FOG_SERVER_IP on $LAN_INTERFACE, netmask $LAN_NETMASK"
+info "image storage  $STORAGE, $IMAGES_DIR${NFS_EXPORT:+ (NFS export $NFS_EXPORT)}"
+
+TMP_DIR=$(mktemp -d)
+
+# ---------------------------------------------------------------- /etc/fogx/fogx.conf
+say "Settings: $CONF_DIR/fogx.conf"
+mkdir -p "$CONF_DIR"
+chmod 755 "$CONF_DIR"
+{
+    echo "# fogx settings of this FOG server, written by fos-extension/server/install.sh"
+    echo "# from site.conf. Change site.conf and run install.sh again rather than"
+    echo "# editing this file. Shell syntax."
+    printf 'FOG_SERVER_IP=%q\n' "$FOG_SERVER_IP"
+    printf 'LAN_NETMASK=%q\n' "$LAN_NETMASK"
+    printf 'STORAGE=%q\n' "$STORAGE"
+    printf 'IMAGES_DIR=%q\n' "$IMAGES_DIR"
+    printf 'NFS_EXPORT=%q\n' "$NFS_EXPORT"
+} >"$TMP_DIR/fogx.conf"
+install_file "$TMP_DIR/fogx.conf" "$CONF_DIR/fogx.conf" 644
+
+# ---------------------------------------------------------------- scripts
+say "Scripts: $SBIN"
+install_file "$HERE/fogx-shrink.sh" "$SBIN/fogx-shrink" 755
+install_file "$HERE/fogx-pxe-sync.sh" "$SBIN/fogx-pxe-sync" 755
+install_file "$HERE/fogx-events.py" "$SBIN/fogx-events" 755
+install_file "$HERE/fogx-clear-wipe.sh" "$SBIN/fogx-clear-wipe" 755
+
+# ---------------------------------------------------------------- web status
+say "State files for FogBackup: $STATUS_DIR"
+mkdir -p "$STATUS_DIR"
+chmod 755 "$STATUS_DIR"
+info "ready      $STATUS_DIR"
+
+# ---------------------------------------------------------------- proxy DHCP
+say "Proxy DHCP: $DNSMASQ_CONF"
+sed -e "s|@FOG_SERVER_IP@|$FOG_SERVER_IP|g" \
+    -e "s|@LAN_NETMASK@|$LAN_NETMASK|g" \
+    -e "s|@LAN_INTERFACE@|$LAN_INTERFACE|g" \
+    "$HERE/fog-proxy.conf.in" >"$TMP_DIR/fog-proxy.conf"
+if grep -q '@[A-Z_]*@' "$TMP_DIR/fog-proxy.conf"; then
+    die "fog-proxy.conf.in holds a marker that install.sh does not know: $(grep -o '@[A-Z_]*@' "$TMP_DIR/fog-proxy.conf" | sort -u | xargs)"
+fi
+# The list of boot profiles must exist before dnsmasq starts; fogx-pxe-sync
+# fills it within 10 s.
+if [[ ! -e $CONF_DIR/pxe-hosts ]]; then
+    : >"$CONF_DIR/pxe-hosts"
+    chmod 644 "$CONF_DIR/pxe-hosts"
+    info "created    $CONF_DIR/pxe-hosts (empty)"
+fi
+dnsmasq --test --conf-file="$TMP_DIR/fog-proxy.conf" >/dev/null 2>&1 \
+    || die "dnsmasq rejects the rendered configuration: $(dnsmasq --test --conf-file="$TMP_DIR/fog-proxy.conf" 2>&1 | tail -1)"
+# FOG's installer can set up its own proxy DHCP: two of them would conflict.
+if [[ -e /etc/dnsmasq.d/ltsp.conf ]]; then
+    warn "/etc/dnsmasq.d/ltsp.conf (proxy DHCP of the FOG installer) also exists: remove it, it conflicts with $DNSMASQ_CONF"
+fi
+install_file "$TMP_DIR/fog-proxy.conf" "$DNSMASQ_CONF" 644
+dnsmasq_changed=$FILE_CHANGED
+systemctl enable -q dnsmasq
+if [[ $dnsmasq_changed -eq 1 ]] || ! systemctl is-active -q dnsmasq; then
+    systemctl restart dnsmasq
+    info "restarted  dnsmasq"
+else
+    info "running    dnsmasq"
+fi
+
+# ---------------------------------------------------------------- systemd units
+say "Timers: $UNIT_DIR"
+units_changed=0
+for u in fogx-pxe-sync.service fogx-pxe-sync.timer fogx-events.service fogx-events.timer; do
+    install_file "$HERE/$u" "$UNIT_DIR/$u" 644
+    [[ $FILE_CHANGED -eq 1 ]] && units_changed=1
+done
+[[ $units_changed -eq 1 ]] && systemctl daemon-reload
+systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer
+info "enabled    fogx-pxe-sync.timer, fogx-events.timer"
+
+# ---------------------------------------------------------------- cron
+say "Safeguard for single-use host arguments: $CRON_FILE"
+{
+    echo "# fogx-clear-wipe: removes single-use fogx host arguments from every host"
+    echo "# without a task in progress. Installed by fos-extension/server/install.sh."
+    echo "* * * * * root $SBIN/fogx-clear-wipe"
+} >"$TMP_DIR/fogx-clear-wipe.cron"
+install_file "$TMP_DIR/fogx-clear-wipe.cron" "$CRON_FILE" 644
+
+# ---------------------------------------------------------------- postinit scripts
+if [[ $STORAGE == nfs ]]; then
+    mkdir -p "$IMAGES_DIR"
+    if ! mountpoint -q "$IMAGES_DIR"; then
+        say "Mounting $NFS_EXPORT on $IMAGES_DIR"
+        mount -t nfs -o rw,hard,vers=3 "$NFS_EXPORT" "$IMAGES_DIR"
+        MOUNTED_HERE=$IMAGES_DIR
+    fi
+fi
+[[ -d $IMAGES_DIR ]] || die "$IMAGES_DIR not found: is the storage node of FOG set up?"
+POSTINIT="$IMAGES_DIR/dev/postinitscripts"
+say "fogx for FOS: $POSTINIT"
+mkdir -p "$POSTINIT"
+# FOG ships its own fog.postinit (a template that does nothing): keep it once.
+if [[ -f $POSTINIT/fog.postinit && ! -e $POSTINIT/fog.postinit.before-fogx ]] \
+   && ! grep -q 'fogx' "$POSTINIT/fog.postinit"; then
+    cp -p "$POSTINIT/fog.postinit" "$POSTINIT/fog.postinit.before-fogx"
+    info "kept       $POSTINIT/fog.postinit.before-fogx (FOG's original)"
+fi
+install_file "$EXT_DIR/fog.postinit" "$POSTINIT/fog.postinit" 755
+install_file "$EXT_DIR/fogx.sh" "$POSTINIT/fogx.sh" 755
+
+say "Done. fogx is used from the next FOG task on; nothing else to restart."

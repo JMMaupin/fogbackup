@@ -1,0 +1,18 @@
+<UserControl x:Class="FogBackup.Views.PcsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top">
+            <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="Refresh" Padding="14,5" VerticalAlignment="Bottom" Click="Refresh_Click" />
+            <StackPanel>
+                <TextBlock Text="PCs" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock x:Name="Sub" FontSize="14" Opacity="0.75" Text="Loading from the FOG server…" />
+            </StackPanel>
+        </DockPanel>
+        <TextBlock x:Name="ErrorText" DockPanel.Dock="Top" Margin="0,10,0,0" FontSize="13" TextWrapping="Wrap"
+                   Foreground="{StaticResource FailBrush}" Visibility="Collapsed" />
+        <ScrollViewer Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Cards" />
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

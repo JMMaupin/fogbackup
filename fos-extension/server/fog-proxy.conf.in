@@ -1,0 +1,55 @@
+# FOG proxy DHCP (FOG 1.6 documentation, "Proxy DHCP").
+# The existing DHCP server of the LAN (router, NAS…) hands out the addresses;
+# this service only answers PXE clients and tells them the boot file to load,
+# according to their firmware. The existing DHCP server must not offer network
+# boot itself (for example, the PXE tab of the DHCP Server of Synology DSM must
+# stay DISABLED).
+# Template: fos-extension/server/fog-proxy.conf.in, rendered by install.sh into
+# /etc/dnsmasq.d/fog-proxy.conf. install.sh fills in the address of the FOG
+# server and the LAN netmask from site.conf, and the network interface that
+# carries this address. Edit the template and run install.sh again rather than
+# editing the installed copy.
+port=0
+log-dhcp
+interface=@LAN_INTERFACE@
+bind-interfaces
+dhcp-no-override
+dhcp-range=@FOG_SERVER_IP@,proxy,@LAN_NETMASK@
+dhcp-vendorclass=BIOS,PXEClient:Arch:00000
+dhcp-vendorclass=UEFI32,PXEClient:Arch:00006
+dhcp-vendorclass=UEFI,PXEClient:Arch:00007
+dhcp-vendorclass=UEFI64,PXEClient:Arch:00009
+
+# Boot profiles per PC: MAC → tags list written by fogx-pxe-sync from the FOG
+# host argument fogx_pxe=<profile>.
+# A PC with a profile carries fogx_custom and the tag of its profile:
+#   fogx_sb       secureboot       signed chain (shim + signed iPXE), Secure Boot
+#   fogx_sbipxe   secureboot-ipxe  same, with iPXE's own network drivers
+#   fogx_ipxe159  ipxe-1.5.9       older iPXE (ASUS X201EP: recent snponly.efi hangs)
+dhcp-hostsfile=/etc/fogx/pxe-hosts
+
+# Legacy BIOS and 32-bit UEFI: a single file
+dhcp-boot=undionly.kkpxe,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI32,i386-efi/snponly.efi,,@FOG_SERVER_IP@
+# 64-bit UEFI without a profile
+dhcp-boot=tag:UEFI,tag:!fogx_custom,snponly.efi,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI64,tag:!fogx_custom,snponly.efi,,@FOG_SERVER_IP@
+# 64-bit UEFI with a profile
+dhcp-boot=tag:UEFI,tag:fogx_sb,secureboot/snponly-shimx64.efi,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI64,tag:fogx_sb,secureboot/snponly-shimx64.efi,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI,tag:fogx_sbipxe,secureboot/ipxe-shimx64.efi,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI64,tag:fogx_sbipxe,secureboot/ipxe-shimx64.efi,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI,tag:fogx_ipxe159,old-1.5.9/snponly.efi,,@FOG_SERVER_IP@
+dhcp-boot=tag:UEFI64,tag:fogx_ipxe159,old-1.5.9/snponly.efi,,@FOG_SERVER_IP@
+
+pxe-prompt="Booting FOG Client", 1
+pxe-service=X86PC,"Boot to FOG",undionly.kkpxe,@FOG_SERVER_IP@
+pxe-service=IA32_EFI,"Boot to FOG",i386-efi/snponly.efi,@FOG_SERVER_IP@
+pxe-service=tag:!fogx_custom,X86-64_EFI,"Boot to FOG",snponly.efi,@FOG_SERVER_IP@
+pxe-service=tag:!fogx_custom,BC_EFI,"Boot to FOG",snponly.efi,@FOG_SERVER_IP@
+pxe-service=tag:fogx_sb,X86-64_EFI,"Boot to FOG",secureboot/snponly-shimx64.efi,@FOG_SERVER_IP@
+pxe-service=tag:fogx_sb,BC_EFI,"Boot to FOG",secureboot/snponly-shimx64.efi,@FOG_SERVER_IP@
+pxe-service=tag:fogx_sbipxe,X86-64_EFI,"Boot to FOG",secureboot/ipxe-shimx64.efi,@FOG_SERVER_IP@
+pxe-service=tag:fogx_sbipxe,BC_EFI,"Boot to FOG",secureboot/ipxe-shimx64.efi,@FOG_SERVER_IP@
+pxe-service=tag:fogx_ipxe159,X86-64_EFI,"Boot to FOG",old-1.5.9/snponly.efi,@FOG_SERVER_IP@
+pxe-service=tag:fogx_ipxe159,BC_EFI,"Boot to FOG",old-1.5.9/snponly.efi,@FOG_SERVER_IP@

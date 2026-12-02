@@ -1,0 +1,118 @@
+<UserControl x:Class="FogBackup.Views.RestoreOtherView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Restore another PC" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock FontSize="14" Opacity="0.75" TextWrapping="Wrap"
+                       Text="For a PC that no longer starts, or whose disk was replaced. Run this from any working PC." />
+        </StackPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <TextBlock x:Name="Result" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelTaskButton" Content="Cancel the prepared restore" Padding="14,6" Margin="0,0,8,0"
+                        Visibility="Collapsed" Click="CancelTask_Click" />
+                <Button x:Name="PrepareButton" Content="Prepare the restore" Padding="18,6" IsEnabled="False"
+                        Style="{DynamicResource AccentButtonStyle}" Click="Prepare_Click" />
+            </StackPanel>
+        </DockPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <Label Target="{Binding ElementName=HostBox}" Padding="0" Margin="0,0,0,6">
+                                <TextBlock Text="PC to restore" FontWeight="SemiBold" />
+                            </Label>
+                            <ComboBox x:Name="HostBox" DisplayMemberPath="Name" SelectionChanged="Host_Changed" />
+                            <Label Target="{Binding ElementName=ImageBox}" Padding="0" Margin="0,14,0,6">
+                                <TextBlock Text="Backup" FontWeight="SemiBold" />
+                            </Label>
+                            <ComboBox x:Name="ImageBox" DisplayMemberPath="Label" SelectionChanged="Image_Changed" />
+                            <TextBlock x:Name="ImageInfo" FontSize="12" Opacity="0.75" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+                            <CheckBox x:Name="Wipe" Margin="0,16,0,0" Checked="Option_Changed" Unchecked="Option_Changed">
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold" Text="The disk was replaced or wiped" />
+                                    <TextBlock FontSize="13" Opacity="0.75" TextWrapping="Wrap"
+                                               Text="The whole disk is erased, then rebuilt. A data partition is created empty if the backup had one." />
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox x:Name="Smaller" Margin="0,12,0,0" Checked="Option_Changed" Unchecked="Option_Changed">
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold" Text="The new disk is smaller than the old one" />
+                                    <TextBlock FontSize="13" Opacity="0.75" TextWrapping="Wrap"
+                                               Text="Uses a reduced copy of the backup, made on the server. Windows and data share the space as before." />
+                                </StackPanel>
+                            </CheckBox>
+                            <!-- "-osdata-" backup: also restore its data partitions (rare) -->
+                            <CheckBox x:Name="RestoreData" Margin="0,12,0,0" Visibility="Collapsed" Checked="Option_Changed" Unchecked="Option_Changed">
+                                <StackPanel>
+                                    <TextBlock x:Name="RestoreDataTitle" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="RestoreDataSub" FontSize="13" Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </CheckBox>
+                            <Border x:Name="ShrinkBox" Style="{StaticResource WarnBanner}" Margin="0,10,0,0" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock x:Name="ShrinkText" FontSize="13" Foreground="#7A4B00" TextWrapping="Wrap" />
+                                    <TextBox x:Name="ShrinkCommand" IsReadOnly="True" Margin="0,6,0,0" FontFamily="Consolas" />
+                                    <StackPanel x:Name="ShrinkProgress" Margin="0,8,0,0" Visibility="Collapsed">
+                                        <DockPanel>
+                                            <TextBlock x:Name="ShrinkPct" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="#7A4B00" />
+                                            <TextBlock x:Name="ShrinkStep" FontSize="13" Foreground="#7A4B00" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                        <ProgressBar x:Name="ShrinkBar" Height="6" Margin="0,6,0,0" Maximum="100" Foreground="#9D5D00" />
+                                        <TextBlock x:Name="ShrinkStale" FontSize="12" Foreground="#A4262C" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"
+                                                   Text="No news from the server for 2 minutes: the command may have stopped. See /var/log/fogx-shrink.log on the FOG server." />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock x:Name="StepsTitle" Text="Then, on the PC" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="1  " /><Run Text="Connect the network cable and turn it on." /></TextBlock>
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="2  " /><Run Text="At the maker's logo, press the network boot key (F12 on HP and Dell), then choose IPv4." /></TextBlock>
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="3  " /><Run Text="Wait: it restarts into Windows by itself." /></TextBlock>
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Text="If Windows still starts on that PC, no key to press: open FogBackup there, Home page, “Restart and do it now”." />
+                            <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="Network boot (UEFI IPv4) must be on in the PC's firmware settings. With Secure Boot on, the PC must trust FOG first (FogBackup on that PC, Home page)." />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border x:Name="DangerBox" Style="{StaticResource DangerBanner}" Margin="0,12,0,0" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="DangerText" FontSize="14" Foreground="#A4262C" TextWrapping="Wrap" />
+                        <CheckBox x:Name="Confirm" Margin="0,8,0,0" Checked="Option_Changed" Unchecked="Option_Changed">
+                            <TextBlock x:Name="ConfirmText" Foreground="#A4262C" />
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+
+                <!-- Follow-up of the FOG task, once the restore is prepared -->
+                <Border x:Name="ProgressCard" Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="Collapsed">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock x:Name="ProgressPct" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="15" />
+                            <TextBlock x:Name="ProgressTitle" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <ProgressBar x:Name="Bar" Height="6" Margin="0,10,0,8" Maximum="100" />
+                        <TextBlock x:Name="ProgressDetail" FontSize="13" Opacity="0.8" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,41 @@
+<UserControl x:Class="FogBackup.Views.TrustView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Trust FOG on this PC" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock FontSize="14" Opacity="0.75" TextWrapping="Wrap"
+                       Text="Secure Boot only starts programs it trusts. This adds FOG's key to this PC, once. Secure Boot stays on." />
+        </StackPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <TextBlock x:Name="Result" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="Cancel" Padding="18,6" Margin="0,0,8,0" Click="Cancel_Click" />
+                <Button x:Name="MainButton" Content="Prepare" Padding="18,6" Style="{DynamicResource AccentButtonStyle}" Click="Main_Click" />
+            </StackPanel>
+        </DockPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+            <StackPanel>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="What to do at the PC's screen" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"><Run FontWeight="SemiBold" Text="1  " /><Run Text="The PC restarts on the network and shows the FOG menu (15 seconds)." /></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"><Run FontWeight="SemiBold" Text="2  " /><Run Text="With the arrow keys, choose " /><Run FontWeight="SemiBold" Text="Enroll Secure Boot Key (MOK attended setup)" /><Run Text=", then Enter." /></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"><Run FontWeight="SemiBold" Text="3  " /><Run Text="A blue screen “Perform MOK management” appears: press a key within 10 seconds." /></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"><Run FontWeight="SemiBold" Text="4  " /><Run Text="Choose " /><Run FontWeight="SemiBold" Text="Enroll key from disk" /><Run Text=", open the entry listed, select " /><Run FontWeight="SemiBold" Text="MOK.der" /><Run Text=", then Continue and Yes." /></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"><Run FontWeight="SemiBold" Text="5  " /><Run Text="Choose Reboot. Windows starts: open FogBackup and confirm it was done." /></TextBlock>
+                        <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="Stay at the PC's screen: the FOG menu waits 15 seconds and the blue screen 10 seconds. If one is missed, start again from the Home page." />
+                    </StackPanel>
+                </Border>
+
+                <!-- Preparation steps -->
+                <Border x:Name="ProgressCard" Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="Collapsed">
+                    <StackPanel x:Name="StepsPanel" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

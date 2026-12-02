@@ -1,0 +1,46 @@
+<UserControl x:Class="FogBackup.Views.RestartingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Border Style="{StaticResource Card}" Width="540" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="30,26">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                    <!-- Spinning ring (WPF has no ProgressRing) -->
+                    <TextBlock x:Name="Ring" FontFamily="Segoe Fluent Icons" Text="&#xE895;" FontSize="34"
+                               Foreground="{StaticResource WindowsBrush}" Margin="0,0,16,0" VerticalAlignment="Center"
+                               RenderTransformOrigin="0.5,0.5">
+                        <TextBlock.RenderTransform>
+                            <RotateTransform x:Name="RingRotation" />
+                        </TextBlock.RenderTransform>
+                        <TextBlock.Triggers>
+                            <EventTrigger RoutedEvent="Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard RepeatBehavior="Forever">
+                                        <DoubleAnimation Storyboard.TargetName="RingRotation" Storyboard.TargetProperty="Angle"
+                                                         From="0" To="360" Duration="0:0:1.2" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </TextBlock.Triggers>
+                    </TextBlock>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="Title" FontSize="24" FontWeight="SemiBold" Text="Preparing…" />
+                        <TextBlock x:Name="Sub" FontSize="14" Opacity="0.75" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="Steps" />
+                <ProgressBar x:Name="Countdown" Height="4" Margin="0,14,0,10" Maximum="15" Visibility="Hidden" />
+                <Border x:Name="ErrorBox" Style="{StaticResource DangerBanner}" Visibility="Collapsed" Margin="0,0,0,10">
+                    <TextBlock x:Name="ErrorText" FontSize="13" Foreground="#A4262C" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock x:Name="Note" FontSize="13" Opacity="0.75" TextWrapping="Wrap"
+                           Text="Do not turn off the PC. If it starts Windows instead, nothing happened: run FogBackup again." />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                    <Button x:Name="CancelButton" Content="Cancel" Padding="18,6" Margin="0,0,8,0" Click="Cancel_Click" />
+                    <Button x:Name="NowButton" Content="Restart now" Padding="18,6" IsEnabled="False"
+                            Style="{DynamicResource AccentButtonStyle}" Click="Now_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

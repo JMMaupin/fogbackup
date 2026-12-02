@@ -1,0 +1,93 @@
+<UserControl x:Class="FogBackup.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Header -->
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button x:Name="RestoreButton" Content="Restore…" Margin="0,0,8,0" Padding="18,6" Click="Restore_Click" />
+                    <Button x:Name="BackupButton" Content="Back up now" Padding="18,6" Style="{DynamicResource AccentButtonStyle}" Click="Backup_Click" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="This PC" FontSize="28" FontWeight="SemiBold" />
+                    <TextBlock x:Name="PcLine" FontSize="14" Opacity="0.75" Text="Reading this PC…" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Outcome of the last backup or restore (FOG task) -->
+            <Border x:Name="OutcomeBox" Margin="0,16,0,0" CornerRadius="5" Padding="14,10" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="OutcomeRetry" Content="Restart and do it now" Padding="12,4" Margin="8,0,0,0" Click="OutcomeRetry_Click"
+                                Style="{StaticResource BannerButton}" />
+                        <Button x:Name="OutcomeCancel" Content="Cancel it" Padding="12,4" Margin="8,0,0,0" Click="OutcomeCancel_Click"
+                                Style="{StaticResource BannerButton}" />
+                    </StackPanel>
+                    <TextBlock x:Name="OutcomeGlyph" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,1,10,0" VerticalAlignment="Top" />
+                    <StackPanel>
+                        <TextBlock x:Name="OutcomeTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
+                        <TextBlock x:Name="OutcomeText" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Secure Boot on: FOG must be trusted once by this PC -->
+            <Border x:Name="TrustBox" Style="{StaticResource WarnBanner}" Margin="0,16,0,0" Padding="14,10" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TrustStart" Content="Trust FOG…" Padding="12,4" Margin="8,0,0,0" Click="TrustStart_Click"
+                                Style="{StaticResource BannerButton}" />
+                        <Button x:Name="TrustDone" Content="Yes, it is done" Padding="12,4" Margin="8,0,0,0" Click="TrustDone_Click"
+                                Style="{StaticResource BannerButton}" />
+                    </StackPanel>
+                    <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE72E;" FontSize="16" Margin="0,1,10,0" VerticalAlignment="Top" Foreground="#7A4B00" />
+                    <StackPanel>
+                        <TextBlock x:Name="TrustTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" Foreground="#7A4B00" />
+                        <TextBlock x:Name="TrustText" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="#7A4B00" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Last backup -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Hyperlink Click="Backups_Click">See backups</Hyperlink>
+                    </TextBlock>
+                    <Border x:Name="LastIcon" Width="36" Height="36" CornerRadius="18" Background="#DFF6DD" Margin="0,0,16,0">
+                        <TextBlock x:Name="LastGlyph" FontFamily="Segoe Fluent Icons" Text="&#xE73E;" Foreground="#0F7B0F"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="LastTitle" FontSize="16" FontWeight="SemiBold" Text="…" />
+                        <TextBlock x:Name="LastSub" FontSize="13" Opacity="0.75" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Windows disk -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock x:Name="DiskStyle" DockPanel.Dock="Right" FontSize="14" Opacity="0.75" />
+                        <TextBlock x:Name="DiskTitle" FontSize="14" FontWeight="SemiBold" />
+                    </DockPanel>
+                    <ContentControl x:Name="DiskBarHost" Margin="0,12,0,6" />
+                    <TextBlock FontSize="12" Opacity="0.6" Margin="0,0,0,10"
+                               Text="Each part: darker = space in use, lighter = free space. Hover a part for details." />
+                    <!-- One row per partition: size, used space, backup -->
+                    <ContentControl x:Name="DiskTableHost" />
+                </StackPanel>
+            </Border>
+
+            <!-- Checks -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="ChecksTitle" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" Text="Checking…" />
+                    <UniformGrid x:Name="ChecksGrid" Columns="2" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,7 @@
+[Unit]
+Description=fogx: network boot profiles per PC (MAC list for dnsmasq)
+After=mariadb.service mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fogx-pxe-sync

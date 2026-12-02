@@ -1,0 +1,7 @@
+[Unit]
+Description=fogx: FOG events for notifications (events.json)
+After=mariadb.service mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fogx-events

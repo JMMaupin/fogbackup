@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""fogx-events: FOG events published for notifications (phone, desktop).
+
+The notification service only accepts publications made on the machine it
+runs on (for example, a NAS), and FOG runs on another machine: this script,
+run every 15 s (fogx-events.timer), detects state changes and writes them to
+/var/www/html/fogx-status/events.json; the optional relay on the machine of
+the notification service (notify/fog_notify.py) reads them over HTTPS and
+publishes them.
+
+Events (kind / state):
+  backup, restore   started (In-Progress), done, failed, cancelled
+  shrink            started, done, failed   (state files of fogx-shrink)
+
+The file only holds host and image names, times and durations: nothing
+secret. The last 50 events are kept; each event has an increasing number
+(the relay remembers the last one it published).
+On the first run, the existing state is only recorded (no event).
+"""
+
+import datetime
+import glob
+import json
+import os
+import subprocess
+import tempfile
+
+STATUS_DIR = "/var/www/html/fogx-status"
+EVENTS = os.path.join(STATUS_DIR, "events.json")
+STATE = "/var/lib/fogx/events-state.json"
+KEEP = 50
+
+TASK_KIND = {1: "restore", 2: "backup"}
+TASK_STATE = {3: "started", 4: "done", 5: "cancelled", 6: "failed"}
+
+
+def now():
+    return datetime.datetime.now().astimezone().replace(microsecond=0)
+
+
+def load(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save(path, data, mode=0o644):
+    d = os.path.dirname(path)
+    os.makedirs(d, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=d)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def fog_tasks():
+    sql = ("SELECT t.taskID, t.taskTypeID, t.taskStateID, IFNULL(h.hostName,''), IFNULL(i.imageName,'') "
+           "FROM tasks t LEFT JOIN hosts h ON h.hostID = t.taskHostID "
+           "LEFT JOIN images i ON i.imageID = t.taskImageID "
+           "WHERE t.taskTypeID IN (1, 2) ORDER BY t.taskID DESC LIMIT 30")
+    out = subprocess.run(["mysql", "-N", "-B", "fog", "-e", sql],
+                         check=True, capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        tid, ttype, tstate, host, image = line.split("\t")
+        yield int(tid), int(ttype), int(tstate), host, image
+
+
+def shrink_states():
+    for path in glob.glob(os.path.join(STATUS_DIR, "*.json")):
+        name = os.path.basename(path)
+        if name in ("pxe.json", "events.json"):
+            continue
+        s = load(path, None)
+        if isinstance(s, dict) and s.get("image") and s.get("state"):
+            yield s["image"], s["state"], s.get("started", "")
+
+
+def main():
+    state = load(STATE, {})
+    first = not state
+    tasks = state.setdefault("tasks", {})
+    started_at = state.setdefault("started_at", {})
+    shrinks = state.setdefault("shrink", {})
+    next_id = state.setdefault("next_id", 1)
+    doc = load(EVENTS, {"events": []})
+    events = doc.get("events", [])
+    t = now()
+
+    def emit(**ev):
+        nonlocal next_id
+        ev["id"] = next_id
+        ev["time"] = t.isoformat()
+        next_id += 1
+        events.append(ev)
+
+    for tid, ttype, tstate, host, image in fog_tasks():
+        key = str(tid)
+        prev = tasks.get(key)
+        tasks[key] = tstate
+        if first or prev == tstate or tstate not in TASK_STATE:
+            continue
+        kind = TASK_KIND[ttype]
+        st = TASK_STATE[tstate]
+        if st == "started":
+            started_at[key] = t.isoformat()
+            emit(kind=kind, state=st, task=tid, host=host, image=image)
+        else:
+            minutes = None
+            if key in started_at:
+                d = t - datetime.datetime.fromisoformat(started_at.pop(key))
+                minutes = max(1, round(d.total_seconds() / 60))
+            emit(kind=kind, state=st, task=tid, host=host, image=image, minutes=minutes)
+
+    for image, st, started in shrink_states():
+        prev = shrinks.get(image)
+        shrinks[image] = [st, started]
+        if first or prev == [st, started] or st not in ("running", "done", "failed"):
+            continue
+        if st == "running" and prev and prev[1] == started:
+            continue  # same shrink, already announced
+        emit(kind="shrink", state="started" if st == "running" else st, image=image)
+
+    # cleanup: 200 remembered tasks at most
+    if len(tasks) > 200:
+        for k in sorted(tasks, key=int)[:-200]:
+            tasks.pop(k, None)
+    state["next_id"] = next_id
+    save(STATE, state, 0o600)
+    doc = {"updated": t.isoformat(), "events": events[-KEEP:]}
+    save(EVENTS, doc)
+
+
+if __name__ == "__main__":
+    main()

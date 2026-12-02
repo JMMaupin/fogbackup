@@ -1,0 +1,18 @@
+<UserControl x:Class="FogBackup.Views.BackupsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top">
+            <Button DockPanel.Dock="Right" Content="Refresh" Padding="14,5" VerticalAlignment="Bottom" Click="Refresh_Click" />
+            <StackPanel>
+                <TextBlock Text="Backups" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock x:Name="Sub" FontSize="14" Opacity="0.75" Text="Kept on the FOG server" />
+            </StackPanel>
+        </DockPanel>
+        <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="Rows" />
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</UserControl>
