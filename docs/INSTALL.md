@@ -301,7 +301,7 @@ On the Debian 13 server, as root.
    sysctl --system
    ```
 
-   **(to be checked: the exact content of that file was not recorded.)**
+   These are the exact two lines of the reference installation.
    With IPv6 disabled, the TFTP server must listen on IPv4 only (step 5).
 3. **FOG 1.6.1** from the official repository, `stable` channel:
 
@@ -313,9 +313,10 @@ On the Debian 13 server, as root.
    ```
 
    The reference installation used exactly `installfog.sh -Y --channel
-   stable` from a clone in `/root/fogproject` **(to be checked: the location
-   of `installfog.sh` in the 1.6 tree, and the options, in the official
-   install guide; see [Sources](#13-sources))**. Answers wanted: **no DHCP
+   stable` from a clone in `/root/fogproject` (FOG 1.6.1, `stable` branch).
+   In 1.6 the installer is `bin/installfog.sh`; `--help` lists the options
+   (`-Y` accepts the defaults, `--channel` records the update channel used by
+   `bin/updatefog.sh`, `--boot-delay` is described below). Answers wanted: **no DHCP
    service** on the FOG server and no proxy DHCP of its own (fogx sets up
    the proxy DHCP; `install.sh` warns if FOG's `ltsp.conf` exists), HTTPS for
    the web interface, HTTP for the network boot. Add `--boot-delay 10` to
@@ -331,15 +332,20 @@ On the Debian 13 server, as root.
 6. **FOG settings** (FOG Configuration → FOG Settings):
    - `FOG_CHANGE_HOSTNAME_EARLY` = **0**: otherwise FOS renames Windows to
      the FOG host name at every restore. The FOG host name can then differ
-     from the Windows name. **(to be checked: the reference installation
-     changed it directly in the database, table `globalSettings`.)**
+     from the Windows name. It is in the **General Settings** section of
+     FOG Settings (the reference installation changed it in the database,
+     table `globalSettings`, which has the same effect).
    - `FOG_PXE_MENU_TIMEOUT` = 15: time to choose a FOG menu entry (for
-     example to enrol the Secure Boot key). **(to be checked: in the reference
-     installation the new value did not show at once; 15 s were observed
-     later.)**
+     example to enrol the Secure Boot key). It is in the **FOG Boot
+     Settings** section. Check it in the menu FOG serves:
+     `curl -s 'http://127.0.0.1/fog/service/ipxe/boot.php?mac=00:00:00:00:00:01' | grep timeout`
+     shows `--timeout 15000` (milliseconds).
 7. **Check the image storage tree**. Variant A: the FOG installer should
    have created `/images` with `.mntcheck`, `dev/.mntcheck`,
-   `dev/postinitscripts/` and `postdownloadscripts/` **(to be checked)**:
+   `dev/postinitscripts/` and `postdownloadscripts/` (the 1.6.1 installer
+   does, with an empty `dev/postinitscripts/fog.postinit` and
+   `postdownloadscripts/fog.postdownload`; `install.sh` keeps that original
+   `fog.postinit` as `fog.postinit.before-fogx`):
 
    ```sh
    ls -a /images /images/dev /images/dev/postinitscripts /images/postdownloadscripts
@@ -464,15 +470,18 @@ on the server.
 ### 9.1 FOG account for FogBackup
 
 FogBackup uses the FOG 1.6 REST API with a Bearer token. The API must be
-enabled in FOG **(to be checked: where, in the 1.6 web interface)**.
+enabled in FOG: FOG Configuration → FOG Settings → **API System** →
+`FOG_API_ENABLED`.
 
 1. Create a **role** `FogBackup` with these permissions: `host.view`,
    `host.create`, `host.edit`, `host.task`, `image.view`, `image.create`,
    `image.task`, `macaddressassociation.view`, `storagegroup.view`,
    `task.view`, `task.task`. None of the built-in roles fits (Technician
-   cannot create images, Administrator gives everything). **(to be checked:
-   the reference installation created this role in the database; check
-   whether the web interface can do it.)**
+   cannot create images, Administrator gives everything). FOG 1.6 has a
+   **Role Management** page (Roles) with a permissions tab, a matrix of
+   objects and actions, where the role can be created and its permissions
+   ticked. The reference installation created it in the database, with the
+   same result.
 2. Create a FOG user `fogbackup` with this role.
 3. User Management → `fogbackup` → **API**: create a token (it starts with
    `fog_`). It is entered once per PC in FogBackup's Settings, where Windows
