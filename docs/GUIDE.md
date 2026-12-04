@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.6.0, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.6.1, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
@@ -111,7 +111,7 @@ motherboard between the backup and the restore.
    otherwise, enter them on the same screen. **Test connection** checks
    everything.
 
-The version number is shown at the bottom of the menu ("FogBackup 0.6.0"):
+The version number is shown at the bottom of the menu ("FogBackup 0.6.1"):
 compare it with `version.json` to know whether to download again. The green
 dot "FOG server connected" confirms the link.
 
@@ -194,8 +194,19 @@ To go back to the state of a backup: failed update, virus, damaged Windows.
 
 1. **Restore** → choose the backup (date).
 2. Read the before/after comparison, tick the confirmation, **Restore**.
-3. The PC restarts from the network, restores C: and the boot partitions,
+3. FogBackup prepares FOG, then **waits**: red banner "Windows on this PC
+   will be replaced" with the date of the backup, and a red **Restart and
+   restore** button. No countdown (since 0.6.1): nothing happens without that
+   click. Save your work, then click.
+4. The PC restarts from the network, restores C: and the boot partitions,
    then returns to Windows. **D: is not touched.**
+
+Wrong click: **Cancel**, leaving the screen or closing FogBackup cancels the
+restore (the task is removed from FOG). The network boot is only scheduled
+by the **Restart and restore** click: a Windows restart without it (update,
+Start menu) comes back to Windows, and the task is cancelled. If the home
+screen shows a pending restore, **Restart and do it now** asks again, naming
+the backup.
 
 `-osdata-` backup: an **Also put back NVME (F:)…** box, unticked, appears.
 Ticking it also puts the data partition back in the state of the backup:

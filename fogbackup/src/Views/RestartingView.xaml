@@ -30,6 +30,14 @@
                 </StackPanel>
                 <StackPanel x:Name="Steps" />
                 <ProgressBar x:Name="Countdown" Height="4" Margin="0,14,0,10" Maximum="15" Visibility="Hidden" />
+                <!-- Restore of this PC: nothing restarts without this last consent -->
+                <Border x:Name="ConfirmBox" Style="{StaticResource DangerBanner}" Visibility="Collapsed" Margin="0,4,0,10">
+                    <StackPanel>
+                        <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="#A4262C"
+                                   Text="Windows on this PC will be replaced" />
+                        <TextBlock x:Name="ConfirmText" FontSize="13" Foreground="#5C1015" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
                 <Border x:Name="ErrorBox" Style="{StaticResource DangerBanner}" Visibility="Collapsed" Margin="0,0,0,10">
                     <TextBlock x:Name="ErrorText" FontSize="13" Foreground="#A4262C" TextWrapping="Wrap" />
                 </Border>

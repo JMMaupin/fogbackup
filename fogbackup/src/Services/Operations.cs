@@ -140,8 +140,10 @@ public sealed class Operations(AppState state)
         step("task");
         if (state.PrimaryMac != null)
             await WaitPxeProfileAsync(state.PrimaryMac, HostArgs.Get(args, HostArgs.Pxe));
-        ScheduleNetworkBoot();
-        step("netboot");
+        // No network boot scheduled here: it is only set by the confirmation
+        // click (RestartToNetwork). Without that click, a Windows restart
+        // (update, wrong click) comes back to Windows and the restore does not
+        // happen.
         return new Prepared(host.Id, imageName);
     }
 

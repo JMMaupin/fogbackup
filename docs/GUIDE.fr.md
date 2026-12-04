@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.6.0, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.6.1, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
 
@@ -114,7 +114,7 @@ restauration.
    certificat sont déjà réglées ; sinon, les saisir dans le même écran.
    **Test connection** vérifie le tout.
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.6.0 ») : le
+Le numéro de version est affiché en bas du menu (« FogBackup 0.6.1 ») : le
 comparer à `version.json` pour savoir s'il faut retélécharger. La
 pastille verte « FOG server connected » confirme la liaison.
 
@@ -201,8 +201,19 @@ abîmé.
 
 1. **Restore** → choisir la sauvegarde (date).
 2. Lire la comparaison avant/après, cocher la confirmation, **Restore**.
-3. Le PC redémarre sur le réseau, restaure C: et les partitions de démarrage,
+3. FogBackup prépare FOG, puis **attend** : bandeau rouge « Windows on this
+   PC will be replaced » avec la date de la sauvegarde, et bouton rouge
+   **Restart and restore**. Pas de compte à rebours (depuis la 0.6.1) : rien
+   ne se passe sans ce clic. Enregistrer son travail, puis cliquer.
+4. Le PC redémarre sur le réseau, restaure C: et les partitions de démarrage,
    puis revient sur Windows. **D: n'est pas touchée.**
+
+Erreur de manipulation : **Cancel**, quitter l'écran ou fermer FogBackup
+annule la restauration (la tâche est retirée de FOG). Le démarrage réseau
+n'est programmé qu'au clic sur **Restart and restore** : un redémarrage de
+Windows sans ce clic (mise à jour, menu Démarrer) revient sur Windows, et la
+tâche est annulée. Si l'accueil montre une restauration en attente,
+**Restart and do it now** redemande confirmation en nommant la sauvegarde.
 
 Sauvegarde `-osdata-` : une case **Also put back NVME (F:)…**, décochée,
 apparaît. La cocher remet aussi la partition de données dans l'état de la

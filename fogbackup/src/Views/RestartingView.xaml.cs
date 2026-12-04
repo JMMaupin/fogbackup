@@ -8,6 +8,10 @@ namespace FogBackup.Views;
 
 // Preparation (FOG + network boot), then countdown and restart.
 // Cancel removes the task from FOG and the scheduled network boot.
+// Restore of this PC: no countdown. Once the task is ready, the screen waits
+// for an explicit click ("Restart and restore"); the network boot is only
+// scheduled then. Leaving the screen or closing FogBackup cancels the task:
+// a wrong click never brings back an old Windows.
 public partial class RestartingView : UserControl
 {
     public enum Kind { Backup, Restore }
@@ -20,27 +24,58 @@ public partial class RestartingView : UserControl
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     Operations.Prepared? prepared;
     int seconds = 15;
+    readonly string? restoreWarning;
+    // Task settled: restart confirmed, or already cancelled
+    bool settled;
 
     public RestartingView(AppState state, Action<string> navigate, Kind kind,
-        Func<Operations, Action<string>, Task<Operations.Prepared>> prepare)
+        Func<Operations, Action<string>, Task<Operations.Prepared>> prepare, string? restoreWarning = null)
     {
         InitializeComponent();
         this.state = state;
         this.navigate = navigate;
         this.kind = kind;
+        this.restoreWarning = restoreWarning;
         ops = new Operations(state);
-        Title.Text = kind == Kind.Backup ? "Restarting to back up" : "Restarting to restore";
+        Title.Text = kind == Kind.Backup ? "Restarting to back up" : "Preparing the restore";
         Sub.Text = kind == Kind.Backup
             ? "Windows comes back by itself in about 5 minutes."
-            : "Windows comes back by itself, as it was on the day of the backup.";
+            : "Nothing happens to this PC until you confirm.";
         AddRow("registered", "PC registered on the FOG server");
         AddRow("image", kind == Kind.Backup ? "Backup created" : "Backup selected");
         AddRow("task", kind == Kind.Backup ? "Backup task queued" : "Restore task queued");
-        AddRow("netboot", "Next start set to the network, once");
-        AddRow("restart", "Restarting");
+        if (kind == Kind.Backup)
+        {
+            AddRow("netboot", "Next start set to the network, once");
+            AddRow("restart", "Restarting");
+        }
+        else
+        {
+            AddRow("restart", "Restart: waiting for your confirmation");
+        }
         timer.Tick += Tick;
         Loaded += async (_, _) => await RunAsync(prepare);
-        Unloaded += (_, _) => timer.Stop();
+        Unloaded += (_, _) =>
+        {
+            timer.Stop();
+            Application.Current.Exit -= OnAppExit;
+            // Restore prepared but not confirmed: remove it
+            if (kind == Kind.Restore && !settled)
+            {
+                settled = true;
+                _ = SafeCancelAsync();
+            }
+        };
+        Application.Current.Exit += OnAppExit;
+    }
+
+    // FogBackup closed while waiting for confirmation: the task is removed
+    // before the process ends (5 s at most)
+    void OnAppExit(object? sender, ExitEventArgs e)
+    {
+        if (kind != Kind.Restore || settled) return;
+        settled = true;
+        try { Task.Run(SafeCancelAsync).Wait(TimeSpan.FromSeconds(5)); } catch (Exception) { }
     }
 
     void AddRow(string id, string text)
@@ -75,8 +110,29 @@ public partial class RestartingView : UserControl
         try
         {
             prepared = await Task.Run(() => prepare(ops, id => Dispatcher.Invoke(() => Done(id))));
-            if (kind == Kind.Backup)
-                rows["image"].Text.Text = $"Backup “{prepared.ImageName}” created";
+            if (kind == Kind.Restore)
+            {
+                // Screen left during the preparation: nothing must stay pending
+                if (!IsLoaded || settled)
+                {
+                    settled = true;
+                    await SafeCancelAsync();
+                    return;
+                }
+                Ring.Visibility = Visibility.Collapsed;
+                Title.Text = "Ready to restore";
+                Sub.Text = "Nothing happens to this PC until you confirm.";
+                ConfirmText.Text = restoreWarning
+                    ?? "Windows goes back to the backup: everything changed in Windows since then is lost.";
+                ConfirmBox.Visibility = Visibility.Visible;
+                Note.Text = "Leaving this screen or closing FogBackup cancels the restore. Save your work before restarting.";
+                NowButton.Content = "Restart and restore";
+                NowButton.Background = (Brush)FindResource("FailBrush");
+                NowButton.Foreground = Brushes.White;
+                NowButton.IsEnabled = true;
+                return;
+            }
+            rows["image"].Text.Text = $"Backup “{prepared.ImageName}” created";
             Countdown.Visibility = Visibility.Visible;
             NowButton.IsEnabled = true;
             Tick(null, EventArgs.Empty);
@@ -90,6 +146,7 @@ public partial class RestartingView : UserControl
             ErrorBox.Visibility = Visibility.Visible;
             CancelButton.Content = "Back";
             // Whatever could be prepared in FOG is removed
+            settled = true;
             await SafeCancelAsync();
         }
     }
@@ -114,6 +171,7 @@ public partial class RestartingView : UserControl
     async void Cancel_Click(object sender, RoutedEventArgs e)
     {
         timer.Stop();
+        settled = true;
         CancelButton.IsEnabled = false;
         NowButton.IsEnabled = false;
         await SafeCancelAsync();
@@ -124,6 +182,25 @@ public partial class RestartingView : UserControl
     void Now_Click(object sender, RoutedEventArgs e)
     {
         timer.Stop();
+        if (kind == Kind.Restore)
+        {
+            // The only place where the restore of this PC takes effect:
+            // network boot scheduled, then restart
+            settled = true;
+            NowButton.IsEnabled = CancelButton.IsEnabled = false;
+            try
+            {
+                Operations.RestartToNetwork();
+            }
+            catch (Exception ex) when (ex is FogApiException or InvalidOperationException)
+            {
+                settled = false;
+                ErrorText.Text = "Could not restart on the network: " + ex.Message;
+                ErrorBox.Visibility = Visibility.Visible;
+                NowButton.IsEnabled = CancelButton.IsEnabled = true;
+            }
+            return;
+        }
         Operations.RestartNow();
     }
 }

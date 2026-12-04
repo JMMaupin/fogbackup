@@ -99,8 +99,11 @@ public partial class RestoreView : UserControl
     {
         var image = chosen!;
         var withData = Operations.HasData(image) && RestoreData.IsChecked == true;
+        var date = image.Created?.ToString("d MMM yyyy, HH:mm") ?? image.Name;
+        var warning = $"It goes back to the backup of {date}: programs, settings and files in Windows changed since then are lost."
+                      + (withData ? $" {Operations.DataSummary(image)} goes back to that day too." : "");
         var view = new RestartingView(state, navigate, RestartingView.Kind.Restore,
-            (ops, step) => ops.PrepareRestoreAsync(image, withData, step));
+            (ops, step) => ops.PrepareRestoreAsync(image, withData, step), warning);
         ((MainWindow)Window.GetWindow(this)).Show(view);
     }
 }

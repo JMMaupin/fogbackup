@@ -129,8 +129,16 @@ public partial class HomeView : UserControl
 
     void OutcomeRetry_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("The PC restarts now and starts on the network. Save your work first.\n\nRestart now?",
-                "FogBackup", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+        var t = state.LastTask;
+        var question = "The PC restarts now and starts on the network. Save your work first.\n\nRestart now?";
+        if (t != null && t.TypeId != FogClient.TaskCapture)
+        {
+            var image = state.Backups.FirstOrDefault(i => i.Id == t.ImageId);
+            var date = image?.Created?.ToString("d MMM yyyy, HH:mm") ?? image?.Name ?? "the backup";
+            question = $"This RESTORES Windows on this PC to the backup of {date}: programs, settings and files in Windows "
+                       + "changed since then are lost.\n\nSave your work first. Restart and restore now?";
+        }
+        if (MessageBox.Show(question, "FogBackup", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
             return;
         try
         {

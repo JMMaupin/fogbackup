@@ -20,7 +20,7 @@ asked for at restore time (`fogx_restore_data=1`). User guide:
 | Access | Bearer token `fog_…` of the FOG user `fogbackup` (role `FogBackup`), typed in the **Settings** screen (masked field) and **encrypted by Windows** (DPAPI, machine scope): it can only be decrypted on this PC, is never shown again nor logged |
 | Settings | Settings screen: server address, root authority (embedded or `.cer` file), access key; saved in `%ProgramData%\FogBackup\settings.json`, a folder restricted to administrators and SYSTEM (in Debug: `%LOCALAPPDATA%\FogBackup-dev`) |
 | Language of the code | English throughout: interface, identifiers, comments |
-| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.0), shown in the title and at the bottom of the menu ("FogBackup 0.6.0"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
+| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.1), shown in the title and at the bottom of the menu ("FogBackup 0.6.1"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
 
 ## Building for your FOG server
 
@@ -114,7 +114,11 @@ FOG role `FogBackup` (permissions): `host.view`, `host.create`,
 4. Countdown, then restart. "Cancel" removes the FOG task and the scheduled
    network boot.
 
-A restore of the same PC follows the same path with a deploy task; fogx
+A restore of the same PC follows the same path with a deploy task, but
+without countdown and without the network boot of step 3: the screen waits
+for an explicit "Restart and restore" click, which schedules the network
+boot and restarts. Leaving the screen or closing FogBackup cancels the task,
+so a wrong click or a Windows restart never brings back an old Windows. fogx
 refuses to write if the disk no longer matches.
 
 ## Icon
