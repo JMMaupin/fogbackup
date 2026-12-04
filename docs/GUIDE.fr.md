@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.6.2, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.6.3, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
 
@@ -114,7 +114,7 @@ restauration.
    certificat sont déjà réglées ; sinon, les saisir dans le même écran.
    **Test connection** vérifie le tout.
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.6.2 ») : le
+Le numéro de version est affiché en bas du menu (« FogBackup 0.6.3 ») : le
 comparer à `version.json` pour savoir s'il faut retélécharger. La
 pastille verte « FOG server connected » confirme la liaison.
 
@@ -159,9 +159,10 @@ détail.
    longue (estimation affichée). Possible seulement avec « Include system
    partitions » et sur un disque GPT.
 4. Une **note** facultative (« avant changement de SSD »…), puis **Back up**.
-5. FogBackup prépare FOG, puis compte 15 s avant de redémarrer : enregistrer
-   son travail. **Cancel** annule tout : la tâche, le démarrage réseau et la
-   sauvegarde encore vide, retirée de la liste (depuis la 0.6.2 ; de même
+5. FogBackup prépare FOG, puis **attend** « Ready to back up » : pas de
+   compte à rebours (depuis la 0.6.3). Enregistrer son travail, puis
+   **Restart now**. **Cancel**, quitter l'écran ou fermer FogBackup annule
+   tout : la tâche et la sauvegarde encore vide, retirée de la liste (de même
    pour **Cancel it** sur l'accueil). Une sauvegarde déjà faite n'est jamais
    touchée.
 6. Le PC démarre sur le réseau, sauvegarde, puis revient seul sur Windows.
@@ -206,7 +207,7 @@ abîmé.
 2. Lire la comparaison avant/après, cocher la confirmation, **Restore**.
 3. FogBackup prépare FOG, puis **attend** : bandeau rouge « Windows on this
    PC will be replaced » avec la date de la sauvegarde, et bouton rouge
-   **Restart and restore**. Pas de compte à rebours (depuis la 0.6.1) : rien
+   **Restart and restore**. Pas de compte à rebours : rien
    ne se passe sans ce clic. Enregistrer son travail, puis cliquer.
 4. Le PC redémarre sur le réseau, restaure C: et les partitions de démarrage,
    puis revient sur Windows. **D: n'est pas touchée.**

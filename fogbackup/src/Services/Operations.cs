@@ -108,13 +108,11 @@ public sealed class Operations(AppState state)
         }
         step("task");
 
-        // 4. Windows: fast startup turned off (FOS does not read a "hibernated" disk),
-        //    network boot scheduled for the next boot only, once the right boot
-        //    file is in service on the FOG server
+        // 4. Wait for the right boot file to be in service on the VM. Nothing is
+        //    changed in Windows here: fast startup off and the one-time network
+        //    boot are only set by the confirmation click (RestartToNetwork).
+        //    Without that click, a Windows restart comes back to Windows.
         await WaitPxeProfileAsync(mac, HostArgs.Get(args, HostArgs.Pxe));
-        DisableFastStartup();
-        ScheduleNetworkBoot();
-        step("netboot");
 
         return new Prepared(host.Id, imageName);
     }

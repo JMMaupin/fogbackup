@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.6.2, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.6.3, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
@@ -111,7 +111,7 @@ motherboard between the backup and the restore.
    otherwise, enter them on the same screen. **Test connection** checks
    everything.
 
-The version number is shown at the bottom of the menu ("FogBackup 0.6.2"):
+The version number is shown at the bottom of the menu ("FogBackup 0.6.3"):
 compare it with `version.json` to know whether to download again. The green
 dot "FOG server connected" confirms the link.
 
@@ -153,10 +153,11 @@ Hovering over a box gives the details.
    (`-osdata-` name): a much bigger and longer backup (estimate shown). Only
    possible with "Include system partitions" and on a GPT disk.
 4. An optional **note** ("before changing the SSD"…), then **Back up**.
-5. FogBackup prepares FOG, then counts down 15 s before restarting: save your
-   work. **Cancel** cancels everything: the task, the network boot and the
-   still-empty backup, removed from the list (since 0.6.2; likewise for
-   **Cancel it** on the Home screen). A backup already made is never touched.
+5. FogBackup prepares FOG, then **waits** on "Ready to back up": no countdown
+   (since 0.6.3). Save your work, then **Restart now**. **Cancel**, leaving
+   the screen or closing FogBackup cancels everything: the task and the
+   still-empty backup, removed from the list (likewise for **Cancel it** on
+   the Home screen). A backup already made is never touched.
 6. The PC starts from the network, backs up, then returns to Windows by
    itself.
 7. Open FogBackup again: green banner "Backup finished", the backup is in
@@ -198,7 +199,7 @@ To go back to the state of a backup: failed update, virus, damaged Windows.
 2. Read the before/after comparison, tick the confirmation, **Restore**.
 3. FogBackup prepares FOG, then **waits**: red banner "Windows on this PC
    will be replaced" with the date of the backup, and a red **Restart and
-   restore** button. No countdown (since 0.6.1): nothing happens without that
+   restore** button. No countdown: nothing happens without that
    click. Save your work, then click.
 4. The PC restarts from the network, restores C: and the boot partitions,
    then returns to Windows. **D: is not touched.**

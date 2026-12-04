@@ -29,7 +29,7 @@
                     </StackPanel>
                 </StackPanel>
                 <StackPanel x:Name="Steps" />
-                <ProgressBar x:Name="Countdown" Height="4" Margin="0,14,0,10" Maximum="15" Visibility="Hidden" />
+                <Border Height="10" />
                 <!-- Restore of this PC: nothing restarts without this last consent -->
                 <Border x:Name="ConfirmBox" Style="{StaticResource DangerBanner}" Visibility="Collapsed" Margin="0,4,0,10">
                     <StackPanel>
