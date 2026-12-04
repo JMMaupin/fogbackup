@@ -14,6 +14,8 @@ public sealed class Operations(AppState state)
 
     // Host known from the first step: allows cancelling even after a failure along the way
     public int? HostId { get; private set; }
+    // Image created by the backup being prepared (removed if cancelled before the capture)
+    public int? ImageId { get; private set; }
 
     // FOG host name: 15 characters at most, letters, digits, hyphens
     public static string FogHostName(string computerName)
@@ -85,6 +87,7 @@ public sealed class Operations(AppState state)
 
         // 2. dated image, then the host points to it
         var image = await fog.CreateImageAsync(imageName, desc, state.Settings.StorageGroupId, partType);
+        ImageId = image.Id;
         await fog.UpdateHostAsync(host.Id, image.Id, args);
         step("image");
 
@@ -100,7 +103,7 @@ public sealed class Operations(AppState state)
         }
         catch (FogApiException)
         {
-            try { await fog.DeleteImageAsync(image.Id); } catch (FogApiException) { }
+            try { await fog.DeleteImageAsync(image.Id); ImageId = null; } catch (FogApiException) { }
             throw;
         }
         step("task");
@@ -275,12 +278,49 @@ public sealed class Operations(AppState state)
 
     // ------------------------------------------------------------ cancel and restart
 
-    // Cancels the pending task and the scheduled network boot
-    public async Task CancelAsync(int hostId)
+    // Cancels the pending task and the scheduled network boot. A backup
+    // cancelled before the capture leaves an empty image: it is removed from FOG.
+    // Returns the name of the removed image, or null.
+    public async Task<string?> CancelAsync(int hostId)
     {
-        if (state.Fog != null)
-            await state.Fog.CancelHostTaskAsync(hostId);
+        var fog = state.Fog;
+        var captureImage = ImageId;
+        if (fog != null)
+        {
+            // Pending backup of this PC (cancelled from the Home screen): its image
+            try
+            {
+                captureImage ??= (await fog.ActiveTasksAsync())
+                    .FirstOrDefault(t => t.HostId == hostId && t.TypeId == FogClient.TaskCapture)?.ImageId;
+            }
+            catch (FogApiException) { }
+            await fog.CancelHostTaskAsync(hostId);
+        }
         Run("bcdedit.exe", "/deletevalue {fwbootmgr} bootsequence", ignoreExit: true);
+        return fog != null && captureImage is int id and > 0 ? await DeleteIfEmptyAsync(fog, id) : null;
+    }
+
+    // Name of a backup created by FogBackup (see NewImageName); "-small"
+    // reduced copies and hand-made images do not match it
+    static readonly System.Text.RegularExpressions.Regex OwnImageName =
+        new(@"-(os|osdata|win)-\d{4}-\d{2}-\d{2}-\d{4}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // Removes the image only if it stayed empty, all three conditions met:
+    // FogBackup name, no bytes on the server, no capture finished or running.
+    // When in doubt, the image stays (nothing is lost).
+    async Task<string?> DeleteIfEmptyAsync(FogClient fog, int imageId)
+    {
+        try
+        {
+            var image = (await fog.ListImagesAsync()).FirstOrDefault(i => i.Id == imageId);
+            if (image == null || image.ServerBytes > 0 || !OwnImageName.IsMatch(image.Name)) return null;
+            var captures = (await fog.ImageTasksAsync(imageId)).Where(t => t.TypeId == FogClient.TaskCapture);
+            if (captures.Any(t => t.StateId == FogTask.Complete || t.IsActive)) return null;
+            await fog.DeleteImageAsync(imageId);
+            if (ImageId == imageId) ImageId = null;
+            return image.Name;
+        }
+        catch (FogApiException) { return null; }
     }
 
     public static void RestartNow() => Run("shutdown.exe", "/r /t 0 /c \"FogBackup\"");

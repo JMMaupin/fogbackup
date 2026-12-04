@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.6.1, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.6.2, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
 
@@ -114,7 +114,7 @@ restauration.
    certificat sont déjà réglées ; sinon, les saisir dans le même écran.
    **Test connection** vérifie le tout.
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.6.1 ») : le
+Le numéro de version est affiché en bas du menu (« FogBackup 0.6.2 ») : le
 comparer à `version.json` pour savoir s'il faut retélécharger. La
 pastille verte « FOG server connected » confirme la liaison.
 
@@ -160,7 +160,10 @@ détail.
    partitions » et sur un disque GPT.
 4. Une **note** facultative (« avant changement de SSD »…), puis **Back up**.
 5. FogBackup prépare FOG, puis compte 15 s avant de redémarrer : enregistrer
-   son travail. **Cancel** annule tout.
+   son travail. **Cancel** annule tout : la tâche, le démarrage réseau et la
+   sauvegarde encore vide, retirée de la liste (depuis la 0.6.2 ; de même
+   pour **Cancel it** sur l'accueil). Une sauvegarde déjà faite n'est jamais
+   touchée.
 6. Le PC démarre sur le réseau, sauvegarde, puis revient seul sur Windows.
 7. Rouvrir FogBackup : bandeau vert « Backup finished », la sauvegarde est
    dans **Backups**. Si les notifications sont en place, une notification

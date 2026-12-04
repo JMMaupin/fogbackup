@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.6.1, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.6.2, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
@@ -111,7 +111,7 @@ motherboard between the backup and the restore.
    otherwise, enter them on the same screen. **Test connection** checks
    everything.
 
-The version number is shown at the bottom of the menu ("FogBackup 0.6.1"):
+The version number is shown at the bottom of the menu ("FogBackup 0.6.2"):
 compare it with `version.json` to know whether to download again. The green
 dot "FOG server connected" confirms the link.
 
@@ -154,7 +154,9 @@ Hovering over a box gives the details.
    possible with "Include system partitions" and on a GPT disk.
 4. An optional **note** ("before changing the SSD"…), then **Back up**.
 5. FogBackup prepares FOG, then counts down 15 s before restarting: save your
-   work. **Cancel** cancels everything.
+   work. **Cancel** cancels everything: the task, the network boot and the
+   still-empty backup, removed from the list (since 0.6.2; likewise for
+   **Cancel it** on the Home screen). A backup already made is never touched.
 6. The PC starts from the network, backs up, then returns to Windows by
    itself.
 7. Open FogBackup again: green banner "Backup finished", the backup is in

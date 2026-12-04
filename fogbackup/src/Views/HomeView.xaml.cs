@@ -156,8 +156,11 @@ public partial class HomeView : UserControl
         OutcomeCancel.IsEnabled = false;
         try
         {
-            await new Operations(state).CancelAsync(t.HostId);
-            await state.RefreshLastTaskAsync();
+            // Backup cancelled: its empty image is removed, the list is read again
+            if (await new Operations(state).CancelAsync(t.HostId) != null)
+                await state.RefreshAsync();
+            else
+                await state.RefreshLastTaskAsync();
         }
         catch (FogApiException ex)
         {

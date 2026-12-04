@@ -179,7 +179,9 @@ public sealed class FogClient : IDisposable
         return ToImage(o);
     }
 
-    // Removes an image created by FogBackup when the next step failed (no data yet)
+// Removes an image created by FogBackup that stayed empty (later step failed,
+    // backup cancelled). FOG's API only deletes the record: it detaches the
+    // image from the hosts, cancels its running tasks and touches no file.
     public async Task DeleteImageAsync(int imageId, CancellationToken ct = default)
     {
         await SendAsync(HttpMethod.Delete, $"image/{imageId}", null, ct);
@@ -222,7 +224,16 @@ public sealed class FogClient : IDisposable
                    .OrderByDescending(t => t.Id).ToList() ?? [];
     }
 
-    // Enrolment confirmed on the blue screen by the user: FOG reserves the
+// Every task aimed at an image, finished ones included
+    public async Task<IReadOnlyList<FogTask>> ImageTasksAsync(int imageId, CancellationToken ct = default)
+    {
+        var page = await SendAsync(HttpMethod.Get,
+            "task?start=0&length=1000&filter=" + Uri.EscapeDataString($"imageID={imageId}"), null, ct);
+        var arr = page is JsonObject jo ? jo["data"]?.AsArray() : page as JsonArray;
+        return arr?.Select(n => ToTask(n!)).Where(t => t.ImageId == imageId).ToList() ?? [];
+    }
+
+        // Enrolment confirmed on the blue screen by the user: FOG reserves the
     // value "mok" for this human confirmation (secureboot.report.php)
     public async Task MarkSecureBootConfirmedAsync(int hostId, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Put, $"host/{hostId}", new JsonObject { ["sbenrollvia"] = "mok" }, ct);
