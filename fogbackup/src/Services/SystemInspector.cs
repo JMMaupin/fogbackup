@@ -31,6 +31,7 @@ public static class SystemInspector
             CheckFirmware(),
             CheckBitLocker(),
             CheckFastStartup(),
+            CheckHibernation(),
             CheckNetworkCable(),
             CheckNetworkBootEntry(),
         };
@@ -232,6 +233,29 @@ public static class SystemInspector
             : new("faststartup", "Fast startup off", CheckState.Ok);
     }
 
+    // Hibernation: hiberfil.sys (often tens of GB) has no place in a backup.
+    // FogBackup turns it off for good on the "Restart now" click
+    // (powercfg /hibernate off): Windows then deletes the file itself. FOS never
+    // touches the disk. Hibernation stays off afterwards, by design.
+    static ReadinessCheck CheckHibernation()
+    {
+        var on = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power",
+            "HibernateEnabled", 0) is int v && v != 0;
+        long? size = null;
+        try
+        {
+            var f = new FileInfo(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "hiberfil.sys"));
+            if (f.Exists) size = f.Length;
+        }
+        catch (Exception) { }
+        if (!on && size == null)
+            return new("hibernation", "Hibernation off", CheckState.Ok, "hiberfil.sys is not in the backup");
+        var gb = size is long s ? (s / 1e9).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " GB" : null;
+        return new("hibernation", "Hibernation off", CheckState.Warning,
+            "Will be turned off for good before the backup" + (gb != null ? $": hiberfil.sys ({gb}) is not backed up" : ""));
+    }
+
+    // Ethernet link present; AppState.NetworkCheck also checks the FOG server's network
     static ReadinessCheck CheckNetworkCable()
     {
         var up = NetworkInterface.GetAllNetworkInterfaces().Any(n =>

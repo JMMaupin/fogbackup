@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.6.3, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.6.4, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
 
@@ -114,7 +114,7 @@ restauration.
    certificat sont déjà réglées ; sinon, les saisir dans le même écran.
    **Test connection** vérifie le tout.
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.6.3 ») : le
+Le numéro de version est affiché en bas du menu (« FogBackup 0.6.4 ») : le
 comparer à `version.json` pour savoir s'il faut retélécharger. La
 pastille verte « FOG server connected » confirme la liaison.
 
@@ -129,7 +129,8 @@ jaune) pour sauvegarder.
 | Secure Boot | Secure Boot actif et FOG pas encore approuvé : bandeau « Trust FOG… » (voir plus bas) |
 | BitLocker off | déchiffrer C: et attendre la fin |
 | Fast startup off | jaune seulement : coupé automatiquement avant la sauvegarde |
-| Network cable connected | brancher l'Ethernet |
+| Hibernation off | jaune seulement : la mise en veille prolongée est coupée **pour de bon** au clic sur **Restart now** ; Windows supprime alors `hiberfil.sys` (souvent 10 à 30 Go), qui n'entre pas dans la sauvegarde (depuis la 0.6.4) |
+| Network cable on the FOG network | brancher l'Ethernet. Rouge aussi si le câble mène à un autre réseau que celui du serveur FOG ; le Wi-Fi ne compte pas (le démarrage réseau passe par le câble). Le détail nomme la carte et son adresse |
 | Network start available (UEFI IPv4) | activer le démarrage réseau UEFI dans le BIOS |
 | FOG server reachable | serveur FOG arrêté, ou mauvaise adresse dans Settings |
 | Access key set | saisir la clé dans Settings |

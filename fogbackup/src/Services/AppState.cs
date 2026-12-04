@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using FogBackup.Models;
 
 namespace FogBackup.Services;
@@ -36,7 +38,12 @@ public sealed class AppState : IDisposable
     {
         // Reads the PC off the UI thread (WMI is slow)
         Pc = await Task.Run(SystemInspector.Inspect);
-        PrimaryMac = FindWiredMac();
+        // Wired card on the FOG server's network: that is the one that will boot
+        // from the network (FOG's proxy DHCP only answers on that network)
+        serverIp = await Task.Run(() => ResolveServer(Settings.Server));
+        var wired = WiredNics().ToList();
+        fogNic = serverIp == null ? null : wired.FirstOrDefault(n => AddressOn(n, serverIp) != null);
+        PrimaryMac = MacOf(fogNic ?? wired.FirstOrDefault());
 
         var token = Settings.ReadToken();
         HasAccessKey = token != null;
@@ -109,17 +116,79 @@ public sealed class AppState : IDisposable
         (await Fog!.HostTasksAsync(Host!.Id))
             .FirstOrDefault(t => t.TypeId is FogClient.TaskDeploy or FogClient.TaskCapture);
 
-    // MAC address of the connected Ethernet adapter (the one that will boot from the network)
-    static string? FindWiredMac()
-    {
-        var nic = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
+    // ------------------------------------------------------------ network
+
+    // IPv4 address of the FOG server and wired card on its network (read again by each RefreshAsync)
+    IPAddress? serverIp;
+    NetworkInterface? fogNic;
+
+    // Physical Ethernet cards with a link (cable plugged in)
+    static IEnumerable<NetworkInterface> WiredNics() =>
+        NetworkInterface.GetAllNetworkInterfaces().Where(n =>
             n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
             && n.OperationalStatus == OperationalStatus.Up
             && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+
+    static bool WifiUp() => NetworkInterface.GetAllNetworkInterfaces().Any(n =>
+        n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 && n.OperationalStatus == OperationalStatus.Up);
+
+    static string? MacOf(NetworkInterface? nic)
+    {
         var b = nic?.GetPhysicalAddress().GetAddressBytes();
         return b is { Length: 6 } ? string.Join(":", b.Select(x => x.ToString("x2"))) : null;
+    }
+
+    static IPAddress? ResolveServer(string server)
+    {
+        try
+        {
+            var host = new Uri(server).Host;
+            return IPAddress.TryParse(host, out var ip) ? ip
+                : Dns.GetHostAddresses(host).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+        }
+        catch (Exception) { return null; }
+    }
+
+    // IPv4 address of the card on the same subnet as the server, or null
+    static UnicastIPAddressInformation? AddressOn(NetworkInterface nic, IPAddress server) =>
+        nic.GetIPProperties().UnicastAddresses.FirstOrDefault(u =>
+            u.Address.AddressFamily == AddressFamily.InterNetwork && SameSubnet(u.Address, server, u.PrefixLength));
+
+    static bool SameSubnet(IPAddress a, IPAddress b, int prefix)
+    {
+        var x = a.GetAddressBytes();
+        var y = b.GetAddressBytes();
+        if (x.Length != 4 || y.Length != 4) return false;
+        for (var i = 0; i < 4; i++)
+        {
+            var bits = Math.Clamp(prefix - 8 * i, 0, 8);
+            var mask = (byte)(0xFF << (8 - bits));
+            if ((x[i] & mask) != (y[i] & mask)) return false;
+        }
+        return true;
+    }
+
+    // Cable plugged in AND on the FOG server's network. Wi-Fi does not count:
+    // the network start goes through the wired card. Without this check, a PC
+    // on Wi-Fi with a cable to another network would look ready.
+    public ReadinessCheck NetworkCheck()
+    {
+        const string title = "Network cable on the FOG network";
+        var wired = WiredNics().ToList();
+        var wifi = WifiUp();
+        if (wired.Count == 0)
+            return new("cable", title, CheckState.Failed, wifi
+                ? "Only Wi-Fi is connected: plug in the network cable, the network start needs it"
+                : "Network start needs a wired connection: plug in the network cable");
+        if (serverIp != null && fogNic == null)
+            return new("cable", title, CheckState.Failed,
+                $"The wired connection is not on the FOG server's network ({serverIp}): check the cable and the switch");
+        var nic = fogNic ?? wired[0];
+        var ip = serverIp != null ? AddressOn(nic, serverIp)?.Address : null;
+        return new("cable", title, CheckState.Ok,
+            nic.Description + (ip != null ? $" · {ip}" : "") + (wifi ? " · Wi-Fi also on (not used for the network start)" : ""));
     }
 
     // Home screen checks: the PC's ones plus the FOG server and the access key
@@ -127,7 +196,8 @@ public sealed class AppState : IDisposable
     {
         if (Pc != null)
         {
-            foreach (var c in Pc.Checks) yield return c;
+            // The cable check is redone here, with the FOG server's network
+            foreach (var c in Pc.Checks) yield return c.Id == "cable" ? NetworkCheck() : c;
             yield return SecureBootCheck();
         }
         yield return ServerError == null && ServerVersion != null

@@ -20,7 +20,7 @@ asked for at restore time (`fogx_restore_data=1`). User guide:
 | Access | Bearer token `fog_…` of the FOG user `fogbackup` (role `FogBackup`), typed in the **Settings** screen (masked field) and **encrypted by Windows** (DPAPI, machine scope): it can only be decrypted on this PC, is never shown again nor logged |
 | Settings | Settings screen: server address, root authority (embedded or `.cer` file), access key; saved in `%ProgramData%\FogBackup\settings.json`, a folder restricted to administrators and SYSTEM (in Debug: `%LOCALAPPDATA%\FogBackup-dev`) |
 | Language of the code | English throughout: interface, identifiers, comments |
-| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.3), shown in the title and at the bottom of the menu ("FogBackup 0.6.3"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
+| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.4), shown in the title and at the bottom of the menu ("FogBackup 0.6.4"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
 
 ## Building for your FOG server
 
@@ -110,8 +110,10 @@ FOG role `FogBackup` (permissions): `host.view`, `host.create`,
    unticked: image `<host>-win-…` of type "Partition N only", without fogx
    (can only be restored to the same disk).
 3. No countdown: the screen waits for an explicit "Restart now" click.
-   Only then, in Windows: fast startup turned off if it is on, one-time
-   network boot scheduled (`bcdedit /set {fwbootmgr} bootsequence`), restart.
+   Only then, in Windows: fast startup turned off if it is on, hibernation
+   turned off for good (`powercfg /hibernate off`: Windows deletes
+   `hiberfil.sys`, so it is not in the image; FOS never writes to the disk),
+   one-time network boot scheduled (`bcdedit /set {fwbootmgr} bootsequence`), restart.
 4. "Cancel", leaving the screen or closing FogBackup removes the FOG task and
    the image created in step 2 if it is still empty: a FogBackup name, no
    bytes on the server, no capture finished or running. FOG's API only

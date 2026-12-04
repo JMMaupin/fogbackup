@@ -158,7 +158,7 @@ public partial class RestartingView : UserControl
         NowButton.IsEnabled = CancelButton.IsEnabled = false;
         try
         {
-            Operations.RestartToNetwork();
+            Operations.RestartToNetwork(forBackup: kind == Kind.Backup);
         }
         catch (Exception ex) when (ex is FogApiException or InvalidOperationException)
         {

@@ -142,7 +142,7 @@ public partial class HomeView : UserControl
             return;
         try
         {
-            Operations.RestartToNetwork();
+            Operations.RestartToNetwork(forBackup: t?.TypeId == FogClient.TaskCapture);
         }
         catch (Exception ex) when (ex is FogApiException or InvalidOperationException)
         {

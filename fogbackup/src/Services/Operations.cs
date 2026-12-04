@@ -323,14 +323,20 @@ public sealed class Operations(AppState state)
 
     public static void RestartNow() => Run("shutdown.exe", "/r /t 0 /c \"FogBackup\"");
 
-    // Task still pending (Windows restarted without going through the network):
-    // schedule the one-time network boot again and restart
-    public static void RestartToNetwork()
+    // Confirmation click, or task still pending (Windows restarted without going
+    // through the network): schedule the one-time network boot and restart.
+    // forBackup: hibernation turned off for good (Windows deletes hiberfil.sys,
+    // which is therefore not in the image)
+    public static void RestartToNetwork(bool forBackup = false)
     {
         DisableFastStartup();
+        if (forBackup) DisableHibernation();
         ScheduleNetworkBoot();
         RestartNow();
     }
+
+    // A failure does not stop the backup: hiberfil.sys would be in it, nothing more
+    static void DisableHibernation() => Run("powercfg.exe", "/hibernate off", ignoreExit: true);
 
     // ------------------------------------------------------------ Windows
 

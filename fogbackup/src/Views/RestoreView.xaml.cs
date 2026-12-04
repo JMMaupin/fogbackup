@@ -89,7 +89,8 @@ public partial class RestoreView : UserControl
     static string WinLetter(DiskInfo d) => (d.Partitions.FirstOrDefault(p => p.Role == PartitionRole.Windows)?.DriveLetter ?? 'C') + ":";
 
     void Understand_Changed(object sender, RoutedEventArgs e) =>
-        StartButton.IsEnabled = Understand.IsChecked == true && chosen != null && state.Host != null;
+        StartButton.IsEnabled = Understand.IsChecked == true && chosen != null && state.Host != null
+                                && state.NetworkCheck().State != CheckState.Failed;
 
     void Cancel_Click(object sender, RoutedEventArgs e) => navigate("home");
 
