@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.6.4, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.6.5, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
@@ -52,7 +52,12 @@ without the data, 4 min with it.
 - **UEFI IPv4 network boot enabled**. On an HP ProDesk: Advanced → Option ROM
   Launch Policy → **All UEFI**. On a Dell: Integrated NIC = Enabled w/PXE. On
   an MSI motherboard (Z890…): Settings → Advanced → Network Stack
-  Configuration → Network Stack and IPv4 PXE Support = Enabled.
+  Configuration → Network Stack and IPv4 PXE Support = Enabled. On an ASUS:
+  Advanced → Network Stack Configuration, same; the "UEFI: PXE IP4..."
+  entries only appear after **F10 (Save & Exit), then back into the BIOS**.
+  On a recent HP (ProBook G8...), the 4-digit code asked at restart after a
+  Secure Boot change is typed on a QWERTY layout: on an AZERTY keyboard,
+  **without Shift**.
 - **Windows Boot Manager first** in the boot order: FogBackup itself
   schedules the network boot, once, when it needs it.
 - **Secure Boot**: on or off, both work (on: see "Secure Boot" below, one
@@ -111,7 +116,7 @@ motherboard between the backup and the restore.
    otherwise, enter them on the same screen. **Test connection** checks
    everything.
 
-The version number is shown at the bottom of the menu ("FogBackup 0.6.4"):
+The version number is shown at the bottom of the menu ("FogBackup 0.6.5"):
 compare it with `version.json` to know whether to download again. The green
 dot "FOG server connected" confirms the link.
 

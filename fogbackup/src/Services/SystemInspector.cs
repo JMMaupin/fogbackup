@@ -280,6 +280,10 @@ public static class SystemInspector
             : new("netboot", title, CheckState.Failed, "No IPv4 network entry in the firmware: enable UEFI network boot in the BIOS");
     }
 
+    // "IPV4" or "IP4" as a whole word; never "IPV6" or "IP6" (0.6.5)
+    static readonly System.Text.RegularExpressions.Regex Ipv4Entry =
+        new(@"\bIPV?4\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     // Identifier of the firmware's IPv4 entry, or null
     public static string? FindNetworkBootEntry(out string? error)
     {
@@ -305,8 +309,9 @@ public static class SystemInspector
             // keys are translated ("identifier" in English, "identificateur" in
             // French, "Bezeichner" in German): they are not relied upon. The
             // first line after the dashes always holds the identifier {…}; the
-            // IPv4 network entry has "IPV4" in its description ("Network
-            // Boot-IPV4: <MAC>" on an Acer, "IPV4 Network" on an HP).
+            // IPv4 network entry has "IPV4" or "IP4" in its description
+            // ("Network Boot-IPV4: <MAC>" on an Acer, "IPV4 Network" on an HP,
+            // "UEFI: PXE IP4 Intel(R) Ethernet..." on an ASUS).
             string? id = null;
             var afterDashes = false;
             foreach (var raw in text.Split('\n'))
@@ -325,7 +330,7 @@ public static class SystemInspector
                     id = brace >= 0 ? line[brace..].Trim() : null;
                     continue;
                 }
-                if (id != null && line.Contains("IPV4", StringComparison.OrdinalIgnoreCase))
+                if (id != null && Ipv4Entry.IsMatch(line))
                     return id;
             }
             return null;
