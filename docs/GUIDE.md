@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.6.5, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.6.6, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
@@ -116,7 +116,7 @@ motherboard between the backup and the restore.
    otherwise, enter them on the same screen. **Test connection** checks
    everything.
 
-The version number is shown at the bottom of the menu ("FogBackup 0.6.5"):
+The version number is shown at the bottom of the menu ("FogBackup 0.6.6"):
 compare it with `version.json` to know whether to download again. The green
 dot "FOG server connected" confirms the link.
 
@@ -134,6 +134,7 @@ green (or yellow) to back up.
 | Hibernation off | yellow only: hibernation is turned off **for good** by the **Restart now** click; Windows then deletes `hiberfil.sys` (often 10 to 30 GB), which is not in the backup (since 0.6.4) |
 | Network cable on the FOG network | plug in the Ethernet cable. Also red if the cable leads to another network than the FOG server's; Wi-Fi does not count (the network start uses the cable). The detail names the card and its address |
 | Network start available (UEFI IPv4) | enable UEFI network boot in the BIOS |
+| Screen: HDMI on ... | never red, information (since 0.6.6): connector and graphics card of the screen under Windows. The backup screens appear where the BIOS appears (FOS starts with `nomodeset`). Yellow if the screen is virtual or missing, or if the screens are on two graphics cards: check which one shows the BIOS |
 | FOG server reachable | FOG server stopped, or wrong address in Settings |
 | Access key set | enter the key in Settings |
 

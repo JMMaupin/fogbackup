@@ -34,6 +34,7 @@ public static class SystemInspector
             CheckHibernation(),
             CheckNetworkCable(),
             CheckNetworkBootEntry(),
+            DisplayInspector.Check(),
         };
         return new PcInfo(
             Environment.MachineName,

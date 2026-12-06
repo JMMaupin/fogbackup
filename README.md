@@ -119,7 +119,7 @@ kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
 
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
-Secure Boot on). FogBackup 0.6.5. The Hyper-V installation variant is
+Secure Boot on). FogBackup 0.6.6. The Hyper-V installation variant is
 documented but has not been tested end to end yet.
 
 ## License

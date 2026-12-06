@@ -20,7 +20,7 @@ asked for at restore time (`fogx_restore_data=1`). User guide:
 | Access | Bearer token `fog_…` of the FOG user `fogbackup` (role `FogBackup`), typed in the **Settings** screen (masked field) and **encrypted by Windows** (DPAPI, machine scope): it can only be decrypted on this PC, is never shown again nor logged |
 | Settings | Settings screen: server address, root authority (embedded or `.cer` file), access key; saved in `%ProgramData%\FogBackup\settings.json`, a folder restricted to administrators and SYSTEM (in Debug: `%LOCALAPPDATA%\FogBackup-dev`) |
 | Language of the code | English throughout: interface, identifiers, comments |
-| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.5), shown in the title and at the bottom of the menu ("FogBackup 0.6.5"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
+| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.6), shown in the title and at the bottom of the menu ("FogBackup 0.6.6"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
 
 ## Building for your FOG server
 

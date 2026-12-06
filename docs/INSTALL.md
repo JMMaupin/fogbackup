@@ -340,6 +340,15 @@ On the Debian 13 server, as root.
      Settings** section. Check it in the menu FOG serves:
      `curl -s 'http://127.0.0.1/fog/service/ipxe/boot.php?mac=00:00:00:00:00:01' | grep timeout`
      shows `--timeout 15000` (milliseconds).
+   - `FOG_KERNEL_ARGS` = **nomodeset** (**General Settings** section): the
+     FOS kernel keeps the display set up by the firmware instead of loading
+     its own graphics driver. Without it, on a PC with HDMI and DisplayPort
+     outputs, the driver switched the HDMI off: no picture for the whole
+     backup, although the BIOS and Windows showed on it. If you change it in
+     the database rather than in the web interface, FOG keeps serving the
+     old value from its settings cache for up to 5 minutes; run
+     `touch /opt/fog/cache/.settings_cache_flush` to make it reread. Check:
+     the same `curl` piped to `grep -c nomodeset` gives a non-zero count.
 7. **Check the image storage tree**. Variant A: the FOG installer should
    have created `/images` with `.mntcheck`, `dev/.mntcheck`,
    `dev/postinitscripts/` and `postdownloadscripts/` (the 1.6.1 installer
