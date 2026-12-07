@@ -73,6 +73,12 @@ itself used about 4 GB of it). A Windows backup without data partitions was
   answers broadcasts, it does not cross routers).
 - Network boot is **local network only**: PCs on a VPN or elsewhere cannot
   use FOG.
+- **One FOG server per LAN.** Each fogx installation runs a proxy DHCP; with
+  two of them, a PC takes the boot file of whichever answers first. To try
+  a second installation on a network that already has one, stop the other
+  one's proxy (`sudo systemctl stop dnsmasq` on it, `start` afterwards), or
+  shut its VM down cleanly, or test on a separate switch. Its address must
+  also differ.
 - The FOG server is directly on the LAN, not behind the firewall of its host
   (bridged traffic): expose nothing of it beyond the LAN. The reference
   installation also disabled IPv6 on the server (see
@@ -217,7 +223,8 @@ The images are on a NAS share; the NAS is declared as FOG's **master storage
 node**, and PCs read and write the images there directly over NFS. The FOG
 server (a VM on the NAS's hypervisor, on Hyper-V, or any Debian machine)
 stays small. This is how the reference installation runs, with a Synology NAS
-under DSM 7; the menu names below are DSM's.
+under DSM 7; the menu names below are DSM's. On **TrueNAS SCALE**, see
+[section 4.4](#44-on-truenas-scale-to-be-checked).
 
 Why not mount the NAS share in the FOG server and re-export it: the Linux
 NFS server handles an export of an NFS mount point badly.
@@ -301,6 +308,82 @@ STORAGE=nfs
 IMAGES_DIR=/mnt/fogx-images            # where the server scripts mount the share
 NFS_EXPORT=192.0.2.20:/path/to/fog-images
 ```
+
+### 4.4 On TrueNAS SCALE (to be checked)
+
+The same variant B, with both the FOG VM and the images on one TrueNAS
+SCALE machine. Menu names come from the TrueNAS **25.10** documentation;
+this whole section has **not been tried end to end yet**. Report what
+differs on your version.
+
+1. **Network bridge, first.** A VM attached directly to the NAS's network
+   card usually cannot reach the NAS itself, so it could not mount the
+   image share. A bridge also puts the VM on the LAN as a machine of its
+   own, which the proxy DHCP needs. Network → Interfaces → **Add**:
+   - Type **Bridge**, name `br0`, Bridge Members: the physical interface;
+   - move the NAS's address to `br0` (remove it from the physical
+     interface, put it on the bridge, same address);
+   - **Test Changes**, reconnect to the web interface, then **Save
+     Changes**. TrueNAS undoes the change by itself if it is not confirmed
+     in time: do it from a PC on the LAN, not remotely.
+2. **Dataset for the images**: Datasets → the pool → **Add Dataset**, for
+   example `fog-images`, preset **Generic**. Its path is
+   `/mnt/<pool>/fog-images`.
+3. **FOG account**: Credentials → Users → **Add**: `fogproject`, an
+   **alphanumeric password** (`$` and `/` break FOG), its own group, a real
+   shell (`bash`), and **SSH password login enabled** (FOG uses SFTP, which
+   runs over SSH).
+4. **Dataset permissions**: Datasets → `fog-images` → Permissions →
+   **Edit**: owner user and group `fogproject`, apply them, read/write/
+   execute for the owner and the group.
+5. **Folder tree**, the same as on any NAS (`.mntcheck` at the root and in
+   `dev/`, `dev/postinitscripts/`, `postdownloadscripts/fog.postdownload`).
+   From the TrueNAS shell (System → Shell):
+
+   ```sh
+   cd /mnt/<pool>/fog-images
+   sudo mkdir -p dev/postinitscripts postdownloadscripts
+   sudo touch .mntcheck dev/.mntcheck postdownloadscripts/fog.postdownload
+   sudo chown -R fogproject:fogproject .
+   ```
+
+6. **NFS share**: Shares → UNIX (NFS) Shares → **Add**:
+   - Path: `/mnt/<pool>/fog-images`;
+   - Networks: the LAN, for example `192.0.2.0/24`;
+   - Advanced Options: **Mapall User** `fogproject`, **Mapall Group**
+     `fogproject`. Every client then writes as the FOG account: the
+     equivalent of Synology's "Map all users to admin", without root;
+   - accept starting the NFS service. System → Services → NFS: **Start
+     Automatically**, NFSv3 enabled, and allow non-root mounts if the
+     option is there (the equivalent of "non-privileged ports").
+
+   PCs mount the `dev/` subfolder of the share: Linux NFS servers allow it
+   without an option. Check it with the tests of
+   [section 4.2](#42-tests-from-the-fog-server-before-the-first-capture).
+7. **SFTP**: System → Services → **SSH**: running and **Start
+   Automatically**; in its settings, allow password login for the
+   `fogproject` group (Password Login Groups). TrueNAS does not lock SFTP
+   users into a folder: SFTP sees the real path, `/mnt/<pool>/fog-images`.
+8. **The VM**: Virtual Machines → **Add**:
+   - Guest OS **Linux**, name `fog`, boot method **UEFI**, Secure Boot not
+     needed for the server itself;
+   - 2 virtual CPUs, 4 GiB of memory;
+   - disk: create a new zvol of 32 GiB, VirtIO;
+   - network: VirtIO, attached to **`br0`**;
+   - installation media: the Debian 13 netinst ISO (upload it in the
+     wizard); a display device, to install from the web console;
+   - autostart on.
+
+   Then install Debian as in [section 3.5](#35-debian-13), without the
+   image disk part (the images are on the NFS share). One user reported a
+   Debian 13 netinst ISO that would not start from the virtual CD-ROM of
+   TrueNAS 25.10.3: if it happens, note the exact message.
+9. **FOG storage node and `site.conf`**: as in
+   [section 4.3](#43-fog-storage-node), with TrueNAS's paths:
+   - Image Path: `/mnt/<pool>/fog-images/` (trailing `/`);
+   - FTP Path: `/mnt/<pool>/fog-images` (the same path, SFTP is not
+     chrooted);
+   - `NFS_EXPORT=192.0.2.20:/mnt/<pool>/fog-images`.
 
 ## 5. Install FOG 1.6.1
 
