@@ -21,7 +21,7 @@
   </defs>
 
   <rect width="1400" height="930" fill="#ffffff"/>
-  <text x="30" y="34" font-size="22" font-weight="700" fill="#0f172a">fogx: overall architecture</text>
+  <text x="30" y="34" font-size="22" font-weight="700" fill="#0f172a">FogBackup and fogx: overall architecture</text>
   <text x="30" y="56" class="s">Grey: FOG 1.6.1 as installed (see docs.fogproject.org). Blue: what fogx adds. Green: the FogBackup application. Numbers: one backup, step by step.</text>
 
   <!-- ============ Windows PC ============ -->

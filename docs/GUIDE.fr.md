@@ -31,7 +31,7 @@ rare : une partition de données du disque de Windows peut être ajoutée à
 Une sauvegarde est une **image datée** sur le stockage du serveur FOG : on
 garde l'historique et on choisit la date à restaurer.
 
-![Architecture d'ensemble de fogx](architecture.svg)
+![Architecture d'ensemble de FogBackup et fogx](architecture.svg)
 
 L'ensemble, pièce par pièce : [ARCHITECTURE.md](ARCHITECTURE.md).
 

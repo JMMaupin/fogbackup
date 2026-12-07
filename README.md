@@ -1,9 +1,13 @@
-# fogx
+# FogBackup
 
 Back up and restore **Windows and its boot partitions**, without the data
 partitions, the way Paragon or similar imaging tools do, on top of
-[FOG Project](https://fogproject.org/) 1.6.1, driven from a Windows
-application, **FogBackup**.
+[FOG Project](https://fogproject.org/) 1.6.1. Two parts:
+
+- **FogBackup**, a portable Windows application: the only thing users
+  open;
+- **fogx**, an extension of FOG: a few files loaded into FOS during each
+  task, and a few scripts on the FOG server.
 
 *Documentation: [architecture](docs/ARCHITECTURE.md),
 [installation](docs/INSTALL.md), user guide in [English](docs/GUIDE.md)
@@ -47,7 +51,7 @@ source PC, D: included. fogx adds the missing choice.
 
 ## Components
 
-![fogx overall architecture](docs/architecture.svg)
+![FogBackup and fogx: overall architecture](docs/architecture.svg)
 
 Grey: FOG 1.6.1 as installed, unchanged. Blue: what fogx adds. Green:
 FogBackup. Every piece, the host arguments and the steps of a backup and a
@@ -112,9 +116,9 @@ documented but has not been tested end to end yet.
 
 ## License
 
-Copyright (C) 2026 fogx contributors.
+Copyright (C) 2026 FogBackup contributors.
 
-fogx, including FogBackup, is free software: you can redistribute it and/or
+FogBackup, including the fogx extension, is free software: you can redistribute it and/or
 modify it under the terms of the **GNU General Public License** as published
 by the Free Software Foundation, either **version 3** of the License, or (at
 your option) any later version. It is distributed in the hope that it will

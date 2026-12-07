@@ -29,7 +29,7 @@ copy…). Rare exception: a data partition of the Windows disk can be added to
 A backup is a **dated image** on the FOG server's storage: the history is
 kept and you choose the date to restore.
 
-![fogx overall architecture](architecture.svg)
+![FogBackup and fogx: overall architecture](architecture.svg)
 
 The whole picture, piece by piece: [ARCHITECTURE.md](ARCHITECTURE.md).
 

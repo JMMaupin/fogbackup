@@ -1,6 +1,7 @@
 # Architecture
 
-How the pieces of fogx fit together: what runs where, what was added to FOG
+How the pieces of FogBackup fit together (the Windows application and fogx,
+its extension of FOG): what runs where, what was added to FOG
 and what was left as FOG ships it, and what happens during a backup and a
 restore. For the installation, see [INSTALL.md](INSTALL.md); for daily use,
 the [user guide](GUIDE.md).
@@ -23,7 +24,7 @@ follows the same path in the other direction.
 
 ## Overall picture
 
-![fogx overall architecture](architecture.svg)
+![FogBackup and fogx: overall architecture](architecture.svg)
 
 Colours: **grey**, FOG 1.6.1 as installed, not modified; **blue**, what fogx
 adds; **green**, the FogBackup application; **yellow**, the hardware.

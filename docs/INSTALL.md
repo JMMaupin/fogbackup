@@ -383,14 +383,14 @@ On the Debian 13 server, as root.
 
 ### 6.1 Copy the repository to the FOG server
 
-Any folder will do; `~/fogx` below, in the home folder of the
+Any folder will do; `~/fogbackup` below, in the home folder of the
 administration account (here `fogadmin`). Two ways:
 
 - **From the Git hosting**, on the FOG server:
 
   ```sh
   sudo apt install -y git
-  git clone <repository URL> ~/fogx
+  git clone <repository URL> ~/fogbackup
   ```
 
 - **From a Windows PC that has the repository** (Git Bash, SSH access to
@@ -400,7 +400,7 @@ administration account (here `fogadmin`). Two ways:
 
   ```sh
   cd /path/to/the/repository
-  git archive --format=tar HEAD | ssh fogadmin@192.0.2.10 'mkdir -p ~/fogx && tar -x -C ~/fogx'
+  git archive --format=tar HEAD | ssh fogadmin@192.0.2.10 'mkdir -p ~/fogbackup && tar -x -C ~/fogbackup'
   ```
 
 ### 6.2 Fill in `site.conf`
@@ -408,7 +408,7 @@ administration account (here `fogadmin`). Two ways:
 On the server:
 
 ```sh
-cd ~/fogx
+cd ~/fogbackup
 cp site.conf.example site.conf
 nano site.conf
 ```
@@ -431,7 +431,7 @@ committed.
 ### 6.3 Run `install.sh`
 
 ```sh
-cd ~/fogx
+cd ~/fogbackup
 sudo ./fos-extension/server/install.sh ./site.conf
 ```
 
@@ -483,7 +483,7 @@ Then start one PC from the network (F12 → IPv4): it must show the FOG menu
 
 ### 6.5 Update fogx later
 
-Bring the new version the same way (`git pull` in `~/fogx`, or the
+Bring the new version the same way (`git pull` in `~/fogbackup`, or the
 `git archive` command again: it overwrites the files and keeps
 `site.conf`), then run `install.sh` again. It shows each file as
 `installed` or `unchanged` and restarts only what changed.
