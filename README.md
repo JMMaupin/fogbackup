@@ -108,4 +108,16 @@ documented but has not been tested end to end yet.
 
 ## License
 
-To be decided.
+Copyright (C) 2026 fogx contributors.
+
+fogx, including FogBackup, is free software: you can redistribute it and/or
+modify it under the terms of the **GNU General Public License** as published
+by the Free Software Foundation, either **version 3** of the License, or (at
+your option) any later version. It is distributed in the hope that it will
+be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the full text in
+[LICENSE](LICENSE).
+
+This is the license of [FOG Project](https://github.com/FOGProject/fogproject)
+itself, which fogx extends (`fogx.sh` replaces functions of FOS's
+`funcs.sh`).
