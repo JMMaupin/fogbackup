@@ -5,8 +5,9 @@ Windows application that backs up and restores **Windows and its boot**
 (D: and others) are neither read nor written, except on request: a data
 partition ticked in Back up (image `-osdata-`, `fogx_data=`), put back only if
 asked for at restore time (`fogx_restore_data=1`). User guide:
-[../docs/GUIDE.md](../docs/GUIDE.md); server side:
-[../fos-extension/README.md](../fos-extension/README.md).
+[../docs/GUIDE.md](../docs/GUIDE.md) (with a screenshot of every screen);
+how it fits in the whole: [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md);
+server side: [../fos-extension/README.md](../fos-extension/README.md).
 
 ## Technical choices
 
@@ -20,7 +21,7 @@ asked for at restore time (`fogx_restore_data=1`). User guide:
 | Access | Bearer token `fog_…` of the FOG user `fogbackup` (role `FogBackup`), typed in the **Settings** screen (masked field) and **encrypted by Windows** (DPAPI, machine scope): it can only be decrypted on this PC, is never shown again nor logged |
 | Settings | Settings screen: server address, root authority (embedded or `.cer` file), access key; saved in `%ProgramData%\FogBackup\settings.json`, a folder restricted to administrators and SYSTEM (in Debug: `%LOCALAPPDATA%\FogBackup-dev`) |
 | Language of the code | English throughout: interface, identifiers, comments |
-| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.6.6), shown in the title and at the bottom of the menu ("FogBackup 0.6.6"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
+| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.7.0), shown in the title and at the bottom of the menu ("FogBackup 0.7.0"): `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC |
 
 ## Building for your FOG server
 
@@ -83,10 +84,17 @@ Server side: FOG 1.6 with the API enabled, a user with the `FogBackup` role
 only for smaller disks.
 
 FOG role `FogBackup` (permissions): `host.view`, `host.create`,
-`host.edit`, `host.task`, `image.view`, `image.create`, `image.task`,
-`macaddressassociation.view`, `storagegroup.view`, `task.view`, `task.task`.
+`host.edit`, `host.task`, `image.view`, `image.create`, `image.delete`,
+`image.task`, `storagegroup.view`, `task.view`, `task.task`; task types
+Capture and Deploy. The MAC address lookup (`macaddressassociation`) falls
+under `host.view`; `image.delete` only removes the still-empty image of a
+cancelled backup. Step by step, token included:
+[../docs/INSTALL.md §9.1](../docs/INSTALL.md#91-fog-account-for-fogbackup).
 
 ## Screens
+
+Screenshots of every screen: [../docs/screenshots/](../docs/screenshots/),
+shown in context in the [user guide](../docs/GUIDE.md).
 
 | Screen | Purpose |
 | --- | --- |
@@ -145,4 +153,28 @@ Fluent Icons font of Windows 11.
 FogBackup.exe --inspect file.json          state of the PC as JSON
 FogBackup.exe --check-server file.txt      connection test to FOG
 FogBackup.exe --snapshot home|backup|backups|restore|restoreother|pcs|settings file.png
+FogBackup.exe --demo                       demo mode (below)
+FogBackup.exe --screenshots <folder>       every screen of the guide, in demo mode
+```
+
+## Demo mode and screenshots
+
+`--demo` starts FogBackup on a made-up PC ("OFFICE-PC", one 1 TB NVMe disk
+with Windows and a data partition) talking to a made-up FOG server
+([src/Services/Demo.cs](src/Services/Demo.cs)): FOG's REST API is answered
+in memory by an `HttpMessageHandler`, with a few PCs, backups and a capture
+in progress. Addresses are documentation values (RFC 5737 IP, RFC 7042
+MAC). **Nothing is changed on the PC**: no restart, no `bcdedit`, no
+`powercfg`, no settings saved. Useful to try the interface or to show it
+without a FOG server.
+
+`--screenshots <folder>` runs the demo off-screen and saves the 20 PNG
+files of [../docs/screenshots/](../docs/screenshots/) (scenes and clicks in
+[src/DemoScreenshots.cs](src/DemoScreenshots.cs)), then exits. Run it after
+a change to a screen, from a **Debug** build (the Release build asks for
+administrator rights):
+
+```text
+dotnet build src/FogBackup.csproj -c Debug -o build/debug
+build/debug/FogBackup.exe --screenshots ../docs/screenshots
 ```

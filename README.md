@@ -5,8 +5,11 @@ partitions, the way Paragon or similar imaging tools do, on top of
 [FOG Project](https://fogproject.org/) 1.6.1, driven from a Windows
 application, **FogBackup**.
 
-*Documentation: [installation](docs/INSTALL.md), user guide in
-[English](docs/GUIDE.md) and [French](docs/GUIDE.fr.md).*
+*Documentation: [architecture](docs/ARCHITECTURE.md),
+[installation](docs/INSTALL.md), user guide in [English](docs/GUIDE.md)
+and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
+
+![FogBackup Home screen](docs/screenshots/home.png)
 
 ## What it does
 
@@ -42,36 +45,11 @@ source PC, D: included. fogx adds the missing choice.
 
 ## Components
 
-```text
-                Windows PC (UEFI, wired Ethernet)
-   ┌──────────────────────────────────────────────────────┐
-   │  FogBackup.exe   checks the PC, drives FOG, restarts  │
-   │                  the PC from the network once         │
-   └───────┬──────────────────────────────────┬────────────┘
-           │ HTTPS: FOG REST API,             │ network boot (PXE)
-           │ /fogx-status/*.json              │ then FOS + fogx
-           ▼                                  ▼
-   ┌──────────────────────────────────────────────────────┐
-   │  FOG server 1.6.1 (Debian 13 VM: Hyper-V, NAS…)      │
-   │   web UI + REST API, MariaDB, TFTP                   │
-   │   proxy DHCP (dnsmasq): boot file per PC profile     │
-   │   fogx-pxe-sync    fogx_pxe= profiles → dnsmasq      │
-   │   fogx-clear-wipe  removes one-shot host arguments   │
-   │   fogx-shrink      reduced copy for a smaller disk   │
-   │   fogx-events      events for notifications          │
-   │   /fogbackup/      FogBackup.exe, version.json       │
-   └───────┬──────────────────────────────────────────────┘
-           │ storage node: images + fogx loader
-           │ (dev/postinitscripts/fog.postinit, fogx.sh)
-           ▼
-   ┌──────────────────────────────────────────────────────┐
-   │  Image storage                                       │
-   │   STORAGE=local: /images on a disk of the server     │
-   │   STORAGE=nfs:   a NAS share (NFS), FOG master node  │
-   └──────────────────────────────────────────────────────┘
+![fogx overall architecture](docs/architecture.svg)
 
-   optional: notify/fog_notify.py reads events.json → HTTP endpoint
-```
+Grey: FOG 1.6.1 as installed, unchanged. Blue: what fogx adds. Green:
+FogBackup. Every piece, the host arguments and the steps of a backup and a
+restore are explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 During a task, the PC runs **FOS** (FOG's small Linux, loaded over the
 network). FOS mounts the image storage over NFS, runs `fog.postinit`, which
@@ -90,7 +68,7 @@ kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
 | [fogbackup/](fogbackup/README.md) | FogBackup, C# WPF on .NET 10; `tools/publish-vm.sh` (publish to the FOG server), `tools/Get-FogBackup.bat` (download on a PC); FOG 1.6.1 OpenAPI schema in `docs/` |
 | [notify/](notify/README.md) | optional relay of FOG events to an HTTP notification endpoint |
 | [tests/](tests/) | offline tests of fogx's disk selection (simulated disks, Git Bash) |
-| [docs/](docs/) | [INSTALL.md](docs/INSTALL.md), [GUIDE.md](docs/GUIDE.md), [GUIDE.fr.md](docs/GUIDE.fr.md) |
+| [docs/](docs/) | [ARCHITECTURE.md](docs/ARCHITECTURE.md) and its diagram, [INSTALL.md](docs/INSTALL.md), [GUIDE.md](docs/GUIDE.md), [GUIDE.fr.md](docs/GUIDE.fr.md), [screenshots/](docs/screenshots/) |
 
 ## Getting started
 
@@ -101,8 +79,14 @@ kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
 3. On the FOG server: `sudo ./fos-extension/server/install.sh ./site.conf`.
 4. On a development PC: `fogbackup/tools/publish-vm.sh` publishes
    FogBackup on the FOG server.
-5. On each PC: `Get-FogBackup.bat`, then follow the
-   [user guide](docs/GUIDE.md).
+5. In FOG: create the `FogBackup` role, the API-only account and its access
+   key ([INSTALL.md §9.1](docs/INSTALL.md#91-fog-account-for-fogbackup)).
+6. On each PC: `Get-FogBackup.bat`, paste the key in Settings, then follow
+   the [user guide](docs/GUIDE.md).
+
+To look at FogBackup without a FOG server: `FogBackup.exe --demo` (made-up
+PC and server, nothing changed on the PC; see
+[fogbackup/README.md](fogbackup/README.md#demo-mode-and-screenshots)).
 
 ## Requirements and limits
 
@@ -119,7 +103,7 @@ kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
 
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
-Secure Boot on). FogBackup 0.6.6. The Hyper-V installation variant is
+Secure Boot on). FogBackup 0.7.0. The Hyper-V installation variant is
 documented but has not been tested end to end yet.
 
 ## License

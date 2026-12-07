@@ -2,12 +2,16 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.6.6, fogx et FOG 1.6.1. Présentation du projet :
-[README.md](../README.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
+Pour FogBackup 0.7.0, fogx et FOG 1.6.1. Présentation du projet :
+[README.md](../README.md) ; organisation de l'ensemble (en anglais) :
+[ARCHITECTURE.md](ARCHITECTURE.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
 
 Dans ce guide, `192.0.2.10` désigne l'adresse de votre serveur FOG : la
-remplacer par la vôtre.
+remplacer par la vôtre. Les captures d'écran viennent du mode démo de
+FogBackup (`FogBackup.exe --demo`) : un PC fictif « OFFICE-PC » et des
+sauvegardes fictives, pour montrer chaque écran sans vrai réseau. L'interface
+de FogBackup est en anglais ; ses libellés sont cités tels quels.
 
 ## Le principe
 
@@ -26,6 +30,10 @@ rare : une partition de données du disque de Windows peut être ajoutée à
 
 Une sauvegarde est une **image datée** sur le stockage du serveur FOG : on
 garde l'historique et on choisit la date à restaurer.
+
+![Architecture d'ensemble de fogx](architecture.svg)
+
+L'ensemble, pièce par pièce : [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Nom de la sauvegarde | Contenu | Se restaure sur |
 | --- | --- | --- |
@@ -117,13 +125,24 @@ restauration.
    FogBackup a été publié pour votre serveur (voir [INSTALL.md](INSTALL.md)),
    l'adresse du serveur (`https://192.0.2.10/fog`) et son autorité de
    certificat sont déjà réglées ; sinon, les saisir dans le même écran.
-   **Test connection** vérifie le tout.
+   **Test connection** vérifie le tout. D'où vient la clé (créée une fois par
+   celui qui a installé le serveur FOG) :
+   [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.6.6 ») : le
+![Écran Settings : serveur, autorité de certificat, clé d'accès](screenshots/settings.png)
+
+Au premier lancement, avant la saisie de la clé : la dernière ligne de
+l'accueil est rouge, et **Back up now** reste grisé tant qu'elle l'est.
+
+![Accueil au premier lancement : clé d'accès absente](screenshots/home-first-start.png)
+
+Le numéro de version est affiché en bas du menu (« FogBackup 0.7.0 ») : le
 comparer à `version.json` pour savoir s'il faut retélécharger. La
 pastille verte « FOG server connected » confirme la liaison.
 
 ## L'accueil : le PC est-il prêt ?
+
+![Accueil : dernière sauvegarde, disque de Windows, vérifications](screenshots/home.png)
 
 La liste **Ready to back up** donne l'état du PC. Tout doit être vert (ou
 jaune) pour sauvegarder.
@@ -141,11 +160,21 @@ jaune) pour sauvegarder.
 | FOG server reachable | serveur FOG arrêté, ou mauvaise adresse dans Settings |
 | Access key set | saisir la clé dans Settings |
 
+Exemple : un portable en Wi-Fi seulement. Le démarrage réseau passe par le
+câble : la ligne est rouge et le détail dit pourquoi.
+
+![Accueil : ligne du câble réseau rouge sur un PC en Wi-Fi seulement](screenshots/home-wifi-only.png)
+
+
 Au-dessus, l'accueil montre la **dernière sauvegarde** et, pendant 24 h,
 l'**issue de la dernière opération** : vert (finie), rouge (échouée), ou
 jaune si elle est restée en attente parce que Windows a redémarré sans passer
 par le réseau (« **Restart and do it now** » pour la relancer, « **Cancel
 it** » pour l'abandonner).
+
+| Finie | En attente | Échouée |
+| --- | --- | --- |
+| ![Bandeau sauvegarde finie](screenshots/home-backup-finished.png) | ![Bandeau sauvegarde en attente](screenshots/home-backup-waiting.png) | ![Bandeau sauvegarde échouée](screenshots/home-backup-failed.png) |
 
 Au milieu, le **disque de Windows** : une case par partition dans la barre,
 avec la place occupée en teinte foncée et la place libre en teinte claire
@@ -156,6 +185,8 @@ système de fichiers, taille, place occupée (valeur, jauge, pourcentage) et
 détail.
 
 ## Sauvegarder ce PC
+
+![Écran Back up : partitions système, partitions de données, note](screenshots/backup.png)
 
 1. **Back up now** (ou menu **Back up**).
 2. Laisser **Include system partitions** coché (cas normal). Décoché : C:
@@ -172,6 +203,9 @@ détail.
    tout : la tâche et la sauvegarde encore vide, retirée de la liste (de même
    pour **Cancel it** sur l'accueil). Une sauvegarde déjà faite n'est jamais
    touchée.
+
+   ![FOG préparé, en attente de Restart now](screenshots/backup-ready.png)
+
 6. Le PC démarre sur le réseau, sauvegarde, puis revient seul sur Windows.
 7. Rouvrir FogBackup : bandeau vert « Backup finished », la sauvegarde est
    dans **Backups**. Si les notifications sont en place, une notification
@@ -187,6 +221,9 @@ exemple. Ce n'est pas une sauvegarde de fichiers ; c'est la partition entière,
 - **À la sauvegarde** : cocher la partition (« Data (D:) ») dans **Back up**.
   La sauvegarde s'appelle `<pc>-osdata-<date>`, son badge dans **Backups**
   est « Windows + boot + data ».
+
+  ![Back up avec la partition de données cochée : estimation de la sauvegarde plus grosse](screenshots/backup-with-data.png)
+
 - **À la restauration** : la partition n'est remise **que si on coche** « Also
   put back Data (D:)… » (Restore ou Restore another PC), avec une
   confirmation. Décochée, elle reste telle qu'elle est (même disque) ou est
@@ -210,12 +247,20 @@ Exemple de vérification, avec un fichier de 10 Go sur D: :
 Pour revenir à l'état d'une sauvegarde : mise à jour ratée, virus, Windows
 abîmé.
 
+![Écran Restore : sauvegarde à restaurer et comparaison avant/après](screenshots/restore.png)
+
 1. **Restore** → choisir la sauvegarde (date).
 2. Lire la comparaison avant/après, cocher la confirmation, **Restore**.
+
+   ![Confirmation de restauration cochée](screenshots/restore-confirmed.png)
+
 3. FogBackup prépare FOG, puis **attend** : bandeau rouge « Windows on this
    PC will be replaced » avec la date de la sauvegarde, et bouton rouge
    **Restart and restore**. Pas de compte à rebours : rien
    ne se passe sans ce clic. Enregistrer son travail, puis cliquer.
+
+   ![Restauration préparée : Restart and restore](screenshots/restore-ready.png)
+
 4. Le PC redémarre sur le réseau, restaure C: et les partitions de démarrage,
    puis revient sur Windows. **D: n'est pas touchée.**
 
@@ -235,6 +280,9 @@ dit). Décochée, F: reste telle qu'elle est.
 
 Se fait depuis **n'importe quel PC qui marche** et qui a FogBackup.
 
+![Restore another PC : PC à restaurer et sauvegarde](screenshots/restore-other.png)
+
+
 1. **Restore another PC** → **PC to restore** → **Backup** (une sauvegarde
    `-os-`).
 2. Selon le cas :
@@ -249,6 +297,9 @@ Se fait depuis **n'importe quel PC qui marche** et qui a FogBackup.
      intacte, ou est recréée vide sur un disque effacé. Cochée, elle garde au
      moins sa taille d'origine : le disque doit être assez grand.
 3. **Prepare the restore**.
+
+   ![Restore another PC sur un disque neuf plus petit : effacement et copie réduite cochés](screenshots/restore-other-new-disk.png)
+
 4. Sur le PC à restaurer, si Windows y démarre encore : FogBackup → accueil
    → **Restart and do it now** (pas de touche à presser). Sinon : câble
    branché, allumer, **F12** au logo (HP, Dell), choisir l'entrée **IPv4**.
@@ -296,8 +347,16 @@ toucher au PC :
 Avec Secure Boot actif, le PC n'accepte FOG qu'après avoir enregistré sa clé.
 L'accueil le signale : « Secure Boot is on: this PC must trust FOG once ».
 
+![Accueil : Secure Boot actif, FOG pas encore approuvé](screenshots/home-secure-boot.png)
+
+
 1. **Trust FOG…** → **Prepare** → se mettre devant l'écran du PC →
    **Restart now**.
+
+   | Avant | Préparé |
+   | --- | --- |
+   | ![Trust FOG : les étapes](screenshots/trust.png) | ![Trust FOG préparé : Restart now](screenshots/trust-ready.png) |
+
 2. Le PC démarre sur le réseau et affiche le **menu FOG** : flèches jusqu'à
    **Enroll Secure Boot Key (MOK attended setup)**, Entrée.
 3. Écran bleu **Perform MOK management** : appuyer sur une touche **dans les
@@ -312,6 +371,8 @@ L'accueil le signale : « Secure Boot is on: this PC must trust FOG once ».
 restaurations se font Secure Boot actif, sans rien de plus.
 
 ## L'écran PCs : tous les PC d'un coup d'œil
+
+![Écran PCs : une carte par PC, une sauvegarde en cours en premier](screenshots/pcs.png)
 
 Menu **PCs**. Pas besoin d'ouvrir l'interface web de FOG pour savoir où en
 est un PC. Une carte par PC connu de FOG, ceux qui ont une opération en cours
@@ -337,6 +398,9 @@ compte tout.
 
 **Backups** liste les sauvegardes de ce PC avec leur type : « Windows +
 boot », « Windows only », « Smaller disk ».
+
+![Écran Backups : les sauvegardes de ce PC et leur type](screenshots/backups.png)
+
 
 Le ménage se fait dans l'interface web de FOG
 (`https://192.0.2.10/fog/management`, compte administrateur de FOG) :
@@ -381,7 +445,7 @@ PC.
 | Écran noir après le téléchargement (ASUS X201EP…) | firmware qui refuse l'iPXE récent : voir « Special PCs » dans [INSTALL.md](INSTALL.md#11-special-pcs-and-firmware-pitfalls) |
 | Après une restauration sur disque neuf, le PC ne trouve pas Windows | rare : fogx recrée l'entrée de démarrage ; sinon F12 → Windows Boot Manager, ou un outil de dépannage sur clé USB capable de démarrer un Windows installé |
 | Une restauration préparée ne doit plus avoir lieu | **Cancel the prepared restore** (Restore another PC), ou **Cancel it** sur l'accueil du PC |
-| FogBackup refuse la clé | clé recopiée incomplètement, ou révoquée dans FOG : en créer une (FOG → User Management → `fogbackup` → API) |
+| FogBackup refuse la clé | clé recopiée incomplètement, ou désactivée dans FOG : en émettre une nouvelle, voir [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup) |
 
 ## Ce qu'il ne faut pas faire
 

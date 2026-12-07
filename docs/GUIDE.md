@@ -2,12 +2,15 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.6.6, fogx and FOG 1.6.1. Project overview:
-[README.md](../README.md); server installation: [INSTALL.md](INSTALL.md);
+For FogBackup 0.7.0, fogx and FOG 1.6.1. Project overview:
+[README.md](../README.md); how the pieces fit together:
+[ARCHITECTURE.md](ARCHITECTURE.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
 In this guide, `192.0.2.10` stands for the address of your FOG server:
-replace it with yours.
+replace it with yours. The screenshots come from FogBackup's demo mode
+(`FogBackup.exe --demo`): a fictitious PC "OFFICE-PC" and fictitious
+backups, so that every screen can be shown without a real network.
 
 ## How it works
 
@@ -25,6 +28,10 @@ copy…). Rare exception: a data partition of the Windows disk can be added to
 
 A backup is a **dated image** on the FOG server's storage: the history is
 kept and you choose the date to restore.
+
+![fogx overall architecture](architecture.svg)
+
+The whole picture, piece by piece: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Backup name | Content | Can be restored to |
 | --- | --- | --- |
@@ -114,13 +121,23 @@ motherboard between the backup and the restore.
    for your server (see [INSTALL.md](INSTALL.md)), the server address
    (`https://192.0.2.10/fog`) and its certificate authority are already set;
    otherwise, enter them on the same screen. **Test connection** checks
-   everything.
+   everything. Where the key comes from (created once by whoever installed
+   the FOG server): [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
 
-The version number is shown at the bottom of the menu ("FogBackup 0.6.6"):
+![Settings screen: server, certificate authority, access key](screenshots/settings.png)
+
+The first start, before the key is entered: the last line of Home is red,
+and **Back up now** stays greyed out until it is fixed.
+
+![Home on the first start: access key not set](screenshots/home-first-start.png)
+
+The version number is shown at the bottom of the menu ("FogBackup 0.7.0"):
 compare it with `version.json` to know whether to download again. The green
 dot "FOG server connected" confirms the link.
 
 ## Home: is the PC ready?
+
+![Home screen: last backup, Windows disk, readiness checks](screenshots/home.png)
 
 The **Ready to back up** list gives the state of the PC. Everything must be
 green (or yellow) to back up.
@@ -138,10 +155,20 @@ green (or yellow) to back up.
 | FOG server reachable | FOG server stopped, or wrong address in Settings |
 | Access key set | enter the key in Settings |
 
+Example: a laptop on Wi-Fi only. The network start needs the cable, so
+the line is red and the detail says why.
+
+![Home: network cable check red on a Wi-Fi-only PC](screenshots/home-wifi-only.png)
+
+
 Above it, Home shows the **latest backup** and, for 24 h, the **outcome of
 the last operation**: green (finished), red (failed), or yellow if it is
 still waiting because Windows restarted without going through the network
 ("**Restart and do it now**" to run it again, "**Cancel it**" to drop it).
+
+| Finished | Waiting | Failed |
+| --- | --- | --- |
+| ![Backup finished banner](screenshots/home-backup-finished.png) | ![Backup still waiting banner](screenshots/home-backup-waiting.png) | ![Backup failed banner](screenshots/home-backup-failed.png) |
 
 In the middle, the **Windows disk**: one box per partition in the bar, with
 the used space in a dark shade and the free space in a light shade ("613.5 /
@@ -151,6 +178,8 @@ size, used space (value, gauge, percentage) and **Backup**: "backed up"
 Hovering over a box gives the details.
 
 ## Back up this PC
+
+![Back up screen: system partitions, data partitions, note](screenshots/backup.png)
 
 1. **Back up now** (or the **Back up** menu).
 2. Leave **Include system partitions** ticked (normal case). Unticked: C:
@@ -165,6 +194,9 @@ Hovering over a box gives the details.
    the screen or closing FogBackup cancels everything: the task and the
    still-empty backup, removed from the list (likewise for **Cancel it** on
    the Home screen). A backup already made is never touched.
+
+   ![FOG prepared, waiting for Restart now](screenshots/backup-ready.png)
+
 6. The PC starts from the network, backs up, then returns to Windows by
    itself.
 7. Open FogBackup again: green banner "Backup finished", the backup is in
@@ -180,6 +212,9 @@ This is not a file backup; it is the whole partition, at a given date.
 - **When backing up**: tick the partition ("Data (D:)") in **Back up**. The
   backup is named `<pc>-osdata-<date>`, its badge in **Backups** is
   "Windows + boot + data".
+
+  ![Back up with the data partition ticked: estimate of the larger backup](screenshots/backup-with-data.png)
+
 - **When restoring**: the partition is put back **only if you tick** "Also
   put back Data (D:)…" (Restore or Restore another PC), with a
   confirmation. Unticked, it stays as it is (same disk) or is recreated empty
@@ -202,12 +237,20 @@ Example check, with a 10 GB file on D::
 
 To go back to the state of a backup: failed update, virus, damaged Windows.
 
+![Restore screen: backup to restore and before/after comparison](screenshots/restore.png)
+
 1. **Restore** → choose the backup (date).
 2. Read the before/after comparison, tick the confirmation, **Restore**.
+
+   ![Restore confirmation ticked](screenshots/restore-confirmed.png)
+
 3. FogBackup prepares FOG, then **waits**: red banner "Windows on this PC
    will be replaced" with the date of the backup, and a red **Restart and
    restore** button. No countdown: nothing happens without that
    click. Save your work, then click.
+
+   ![Restore prepared: Restart and restore](screenshots/restore-ready.png)
+
 4. The PC restarts from the network, restores C: and the boot partitions,
    then returns to Windows. **D: is not touched.**
 
@@ -227,6 +270,9 @@ Unticked, F: stays as it is.
 
 This is done from **any working PC** that has FogBackup.
 
+![Restore another PC: PC to restore and backup](screenshots/restore-other.png)
+
+
 1. **Restore another PC** → **PC to restore** → **Backup** (an `-os-`
    backup).
 2. Depending on the case:
@@ -241,6 +287,9 @@ This is done from **any working PC** that has FogBackup.
      recreated empty on a wiped disk. Ticked, it keeps at least its original
      size: the disk must be large enough.
 3. **Prepare the restore**.
+
+   ![Restore another PC onto a new, smaller disk: wipe and reduced copy ticked](screenshots/restore-other-new-disk.png)
+
 4. On the PC to restore, if Windows still starts there: FogBackup → Home →
    **Restart and do it now** (no key to press). Otherwise: cable plugged in,
    power on, **F12** at the logo (HP, Dell), choose the **IPv4** entry.
@@ -287,8 +336,16 @@ the server builds a **reduced copy** (`…-small`), without touching the PC:
 With Secure Boot on, the PC accepts FOG only after it has enrolled its key.
 Home says so: "Secure Boot is on: this PC must trust FOG once".
 
+![Home: Secure Boot on, FOG not trusted yet](screenshots/home-secure-boot.png)
+
+
 1. **Trust FOG…** → **Prepare** → sit in front of the PC screen →
    **Restart now**.
+
+   | Before | Prepared |
+   | --- | --- |
+   | ![Trust FOG: the steps](screenshots/trust.png) | ![Trust FOG prepared: Restart now](screenshots/trust-ready.png) |
+
 2. The PC starts from the network and shows the **FOG menu**: arrow keys down
    to **Enroll Secure Boot Key (MOK attended setup)**, Enter.
 3. Blue **Perform MOK management** screen: press a key **within 10
@@ -303,6 +360,8 @@ Screen missed: **Start again…** on Home. After that, backups and restores
 work with Secure Boot on, with nothing more to do.
 
 ## The PCs screen: all PCs at a glance
+
+![PCs screen: one card per PC, a backup in progress first](screenshots/pcs.png)
 
 **PCs** menu. No need to open the FOG web interface to know where a PC
 stands. One card per PC known to FOG, those with an operation in progress
@@ -327,6 +386,9 @@ a "Not linked to a PC" card: the total at the top counts everything.
 
 **Backups** lists the backups of this PC with their type: "Windows + boot",
 "Windows only", "Smaller disk".
+
+![Backups screen: the backups of this PC with their type](screenshots/backups.png)
+
 
 Cleanup is done in the FOG web interface (`https://192.0.2.10/fog/management`,
 FOG administrator account): Images → tick the old images → **Delete**,
@@ -370,7 +432,7 @@ notification service (phone, messaging…). Nothing to set per PC.
 | Black screen after the download (ASUS X201EP…) | firmware that rejects the recent iPXE: see "Special PCs" in [INSTALL.md](INSTALL.md#11-special-pcs-and-firmware-pitfalls) |
 | After a restore to a new disk, the PC does not find Windows | rare: fogx recreates the boot entry; otherwise F12 → Windows Boot Manager, or a rescue tool on a USB stick able to start an installed Windows |
 | A prepared restore must no longer take place | **Cancel the prepared restore** (Restore another PC), or **Cancel it** on the PC's Home |
-| FogBackup rejects the key | key copied incompletely, or revoked in FOG: create one (FOG → User Management → `fogbackup` → API) |
+| FogBackup rejects the key | key copied incompletely, or disabled in FOG: issue a new one, see [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup) |
 
 ## What not to do
 

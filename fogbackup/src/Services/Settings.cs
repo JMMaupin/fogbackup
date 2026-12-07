@@ -65,6 +65,7 @@ public sealed class Settings
 
     public void Save()
     {
+        if (Demo.On) return;   // demo mode: no settings file written
         EnsureFolder();
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
     }
@@ -116,6 +117,7 @@ public sealed class Settings
     // null if there is no token or if it cannot be decrypted (settings copied from another PC)
     public string? ReadToken()
     {
+        if (Demo.On) return ProtectedToken != null ? Demo.AccessKey : null;
         if (ProtectedToken == null) return null;
         try
         {

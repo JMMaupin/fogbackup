@@ -321,7 +321,11 @@ public sealed class Operations(AppState state)
         catch (FogApiException) { return null; }
     }
 
-    public static void RestartNow() => Run("shutdown.exe", "/r /t 0 /c \"FogBackup\"");
+    public static void RestartNow()
+    {
+        if (Demo.On) return;   // demo mode: this PC is never restarted
+        Run("shutdown.exe", "/r /t 0 /c \"FogBackup\"");
+    }
 
     // Confirmation click, or task still pending (Windows restarted without going
     // through the network): schedule the one-time network boot and restart.
@@ -329,6 +333,7 @@ public sealed class Operations(AppState state)
     // which is therefore not in the image)
     public static void RestartToNetwork(bool forBackup = false)
     {
+        if (Demo.On) throw new InvalidOperationException("Demo mode: this PC is not restarted");
         DisableFastStartup();
         if (forBackup) DisableHibernation();
         ScheduleNetworkBoot();
@@ -342,6 +347,7 @@ public sealed class Operations(AppState state)
 
     static void ScheduleNetworkBoot()
     {
+        if (Demo.On) return;
         var id = SystemInspector.FindNetworkBootEntry(out var error)
                  ?? throw new FogApiException(error ?? "No IPv4 network entry in the firmware");
         Run("bcdedit.exe", $"/set {{fwbootmgr}} bootsequence {id}");
@@ -349,6 +355,7 @@ public sealed class Operations(AppState state)
 
     static void DisableFastStartup()
     {
+        if (Demo.On) return;
         const string key = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power";
         if (Registry.GetValue(key, "HiberbootEnabled", 0) is int v && v != 0)
             Registry.SetValue(key, "HiberbootEnabled", 0, RegistryValueKind.DWord);
@@ -356,6 +363,7 @@ public sealed class Operations(AppState state)
 
     static void Run(string exe, string args, bool ignoreExit = false)
     {
+        if (Demo.On) return;
         using var p = Process.Start(new ProcessStartInfo(exe, args)
         {
             UseShellExecute = false,

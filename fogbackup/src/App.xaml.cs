@@ -63,6 +63,25 @@ public partial class App : Application
             return;
         }
         base.OnStartup(e);
+        // "--demo": made-up PC and FOG server, nothing changed on this PC (see Demo).
+        // "--screenshots <folder>": every screen of the user guide in demo mode,
+        // window off screen, then exits
+        if (e.Args.Contains("--demo") || e.Args.FirstOrDefault() == "--screenshots")
+        {
+            Demo.On = true;
+            Demo.Reset(new("home"));
+        }
+        if (e.Args.Length == 2 && e.Args[0] == "--screenshots")
+        {
+            var shots = new MainWindow
+            {
+                Left = -4000, Top = -4000, Width = 1100, Height = 860,
+                ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
+            };
+            shots.ScreenshotFolder = Path.GetFullPath(e.Args[1]);
+            shots.Show();
+            return;
+        }
         // "--snapshot <screen> file.png": renders a screen to an image (interface
         // check), window off screen, then exits
         if (e.Args.Length == 3 && e.Args[0] == "--snapshot")

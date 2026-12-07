@@ -478,23 +478,117 @@ on the server.
 
 ### 9.1 FOG account for FogBackup
 
-FogBackup uses the FOG 1.6 REST API with a Bearer token. The API must be
-enabled in FOG: FOG Configuration → FOG Settings → **API System** →
-`FOG_API_ENABLED`.
+FogBackup talks to FOG through FOG's REST API. It does not use a person's
+login: it presents an **access key**, a *Bearer token* issued by FOG to a
+dedicated **service account**. That account can do only what its **role**
+allows, and it can never sign in to the web interface. This is done once
+per FOG server, in about ten minutes, in the FOG web interface
+(`https://192.0.2.10/fog/management`, signed in as the FOG administrator
+created during the installation).
 
-1. Create a **role** `FogBackup` with these permissions: `host.view`,
-   `host.create`, `host.edit`, `host.task`, `image.view`, `image.create`,
-   `image.task`, `macaddressassociation.view`, `storagegroup.view`,
-   `task.view`, `task.task`. None of the built-in roles fits (Technician
-   cannot create images, Administrator gives everything). FOG 1.6 has a
-   **Role Management** page (Roles) with a permissions tab, a matrix of
-   objects and actions, where the role can be created and its permissions
-   ticked. The reference installation created it in the database, with the
-   same result.
-2. Create a FOG user `fogbackup` with this role.
-3. User Management → `fogbackup` → **API**: create a token (it starts with
-   `fog_`). It is entered once per PC in FogBackup's Settings, where Windows
-   encrypts it for that PC. Never put it in the repository.
+The three objects, and why:
+
+| Object | Name used here | What it is for |
+| --- | --- | --- |
+| Role | `FogBackup` | the list of what FogBackup may do, and nothing more: a stolen key cannot change the server, the users or the storage |
+| User | `fogbackup` | the service account that holds the role and the key; "API Only", so no password and no web sign-in |
+| API token | `FogBackup PCs` | the access key itself, pasted once on each PC in FogBackup's Settings |
+
+#### Step 1: check that the API is enabled
+
+FOG Configuration → **FOG Settings** → section **API System** →
+`FOG_API_ENABLED` must be ticked. It is on by default in FOG 1.6.1.
+
+#### Step 2: create the role `FogBackup`
+
+None of the built-in roles fits: Technician cannot create images,
+Administrator gives everything.
+
+1. Menu **Roles** → **Create New Role**.
+2. **Role Name**: `FogBackup`. **Role Description**: for example "Service
+   account of FogBackup". **Allowed Networks**: empty, or your local network
+   (for example `192.0.2.0/24`) to accept the key from the LAN only. Create.
+3. Open the role, tab **Permissions**. It is a grid: one row per area
+   (Hosts, Images, Tasks…), one column per action (View, Create, Edit,
+   Delete, Task, Export). Leave **Administrator (full access)** unticked
+   and tick exactly these boxes:
+
+   | Area (row) | View | Create | Edit | Delete | Task |
+   | --- | :---: | :---: | :---: | :---: | :---: |
+   | Hosts | ✔ | ✔ | ✔ | | ✔ |
+   | Images | ✔ | ✔ | | ✔ | ✔ |
+   | Storage Groups | ✔ | | | | |
+   | Tasks | ✔ | | | | ✔ |
+
+   In FOG's own notation: `host.view`, `host.create`, `host.edit`,
+   `host.task`, `image.view`, `image.create`, `image.delete`, `image.task`,
+   `storagegroup.view`, `task.view`, `task.task`. **Update**.
+
+   What each one is for:
+   - *Hosts*: find the PC by its MAC address (the API's
+     `macaddressassociation` lookup falls under Hosts → View), register it,
+     write the host arguments that drive fogx (`fogx=os`, `fogx_disk=`…),
+     start and cancel its tasks;
+   - *Images*: list the backups and create the dated image of a new backup.
+     *Delete* is only used for the image that FogBackup has just created
+     and that stayed **empty** (backup cancelled before it started): FOG's
+     API removes the record, never the image files, and FogBackup checks
+     first that the image has no data and no capture;
+   - *Storage Groups*: attach a new image to the storage;
+   - *Tasks*: follow the running tasks and their progress.
+
+4. Tab **Task Types**: tick **Capture** and **Deploy**, the only two types
+   FogBackup starts. Leave "All task types, including types added later"
+   unticked. **Update**. FOG accepts a task only if the role allows its type
+   here *and* gives the Task permission of the previous step.
+
+#### Step 3: create the service account `fogbackup`
+
+1. Menu **Users** → **Create New User**.
+2. **User Name**: `fogbackup`. Tick **API Only Account** ("a service
+   account: it may hold API tokens and can never sign in to this
+   interface"): the password fields disappear, FOG gives the account an
+   unusable random password. Create.
+3. Open the user, tab **Roles**: tick `FogBackup` and save. No other role,
+   Administrator above all.
+
+#### Step 4: issue the access key
+
+1. Still on the user `fogbackup`: tab **API**, card **Bearer API Tokens** →
+   **Issue Token**.
+2. **Name** ("what this token is for"): for example `FogBackup PCs`. It is
+   required and unique for this account. **Expires**: empty for no expiry,
+   or a date if your policy asks for one (FogBackup then needs a new key
+   after that date). **Issue Token**.
+3. The window **Copy this token now** shows the key: a long string that
+   starts with `fog_`. **It is shown only this once**: FOG keeps a hash of
+   it, not the key itself. Copy it into your password manager, then
+   **Done**.
+
+The tokens of every account can also be seen in FOG Configuration →
+**API Tokens**.
+
+#### Step 5: give the key to FogBackup, PC by PC
+
+On each PC, the first time: FogBackup → **Settings** → **Access key** →
+paste → **Test connection** → **Save** (screenshot in the [user
+guide](GUIDE.md#start-fogbackup)). Windows encrypts the key for that PC only
+(DPAPI): it is pasted again on every PC. One key can serve all PCs; issue
+one per group of PCs if you want to be able to cut off one group without
+the others.
+
+#### Lost, leaked or replaced key
+
+The key is never shown again, and that is not a problem: issue a new one
+(step 4), paste it on the PCs (step 5), then, in the token list of the user
+`fogbackup`, tick the old one → **Disable selected** (can be undone) or
+**Delete selected** (final). The **Last Used** column tells whether a key is
+still in use before you disable it. A PC whose key no longer works says
+"The access key was refused by the FOG server" (Home, line "FOG server
+reachable", and **Test connection** in Settings).
+
+Never put a key in the repository, in `site.conf`, in a script or in a
+screenshot.
 
 ### 9.2 FOG's root certificate
 

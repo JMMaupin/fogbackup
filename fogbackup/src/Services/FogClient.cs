@@ -67,11 +67,21 @@ public sealed class FogClient : IDisposable
             },
             ConnectTimeout = TimeSpan.FromSeconds(8),
         };
-        http = new HttpClient(handler) { BaseAddress = new Uri(server.ToString().TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-        plain = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
+        (http, plain) = Clients(server, token, handler);
+    }
+
+    // Demo mode: the FOG server is answered in memory (Demo)
+    public FogClient(Uri server, string? token, HttpMessageHandler handler) =>
+        (http, plain) = Clients(server, token, handler);
+
+    static (HttpClient Http, HttpClient Plain) Clients(Uri server, string? token, HttpMessageHandler handler)
+    {
+        var http = new HttpClient(handler) { BaseAddress = new Uri(server.ToString().TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
+        var plain = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (!string.IsNullOrWhiteSpace(token))
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+        return (http, plain);
     }
 
     // Chain server → "FOG Web CA" → project root; no revocation check (FOG

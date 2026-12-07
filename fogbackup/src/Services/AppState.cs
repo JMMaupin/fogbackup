@@ -11,7 +11,7 @@ public enum SecureBootStatus { Off, Trusted, Pending, NotTrusted }
 // and the backups of this PC. Reloaded by RefreshAsync (at startup and on demand).
 public sealed class AppState : IDisposable
 {
-    public Settings Settings { get; private set; } = Settings.Load();
+    public Settings Settings { get; private set; } = Demo.On ? Demo.Settings() : Settings.Load();
 
     // Settings saved by the Settings screen
     public Task ApplySettingsAsync(Settings s)
@@ -37,15 +37,15 @@ public sealed class AppState : IDisposable
     public async Task RefreshAsync()
     {
         // Reads the PC off the UI thread (WMI is slow)
-        Pc = await Task.Run(SystemInspector.Inspect);
+        Pc = Demo.On ? Demo.Pc() : await Task.Run(SystemInspector.Inspect);
         // Wired card on the FOG server's network: that is the one that will boot
         // from the network (FOG's proxy DHCP only answers on that network)
-        serverIp = await Task.Run(() => ResolveServer(Settings.Server));
+        serverIp = Demo.On ? Demo.ServerAddress : await Task.Run(() => ResolveServer(Settings.Server));
         var wired = WiredNics().ToList();
         fogNic = serverIp == null ? null : wired.FirstOrDefault(n => AddressOn(n, serverIp) != null);
-        PrimaryMac = MacOf(fogNic ?? wired.FirstOrDefault());
+        PrimaryMac = Demo.On ? Demo.Mac : MacOf(fogNic ?? wired.FirstOrDefault());
 
-        var token = Settings.ReadToken();
+        var token = Demo.On ? Demo.AccessKey : Settings.ReadToken();
         HasAccessKey = token != null;
         Fog?.Dispose();
         ServerError = null;
@@ -54,7 +54,7 @@ public sealed class AppState : IDisposable
         LastTask = null;
         // Server or root authority not set (built without them and not yet
         // entered in Settings): no connection attempt, a clear state instead
-        if (!Settings.HasServer || !Settings.HasRootCa)
+        if (!Demo.On && (!Settings.HasServer || !Settings.HasRootCa))
         {
             Fog = null;
             ServerVersion = null;
@@ -64,7 +64,7 @@ public sealed class AppState : IDisposable
         }
         try
         {
-            Fog = new FogClient(new Uri(Settings.Server), token, Settings.LoadRootCa());
+            Fog = Demo.On ? Demo.Client(token) : new FogClient(new Uri(Settings.Server), token, Settings.LoadRootCa());
             ServerVersion = await Fog.GetServerVersionAsync();
             if (HasAccessKey && PrimaryMac != null)
             {
@@ -175,6 +175,7 @@ public sealed class AppState : IDisposable
     // on Wi-Fi with a cable to another network would look ready.
     public ReadinessCheck NetworkCheck()
     {
+        if (Demo.On) return Demo.NetworkCheck();
         const string title = "Network cable on the FOG network";
         var wired = WiredNics().ToList();
         var wifi = WifiUp();

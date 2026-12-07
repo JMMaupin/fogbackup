@@ -77,7 +77,8 @@ public partial class SettingsView : UserControl
         {
             // No root authority (neither embedded nor chosen): nothing to test against
             if (!draft.HasRootCa) throw new InvalidOperationException(Settings.RootCaNotSet);
-            using var fog = new FogClient(new Uri(draft.Server), typed ?? draft.ReadToken(), draft.LoadRootCa());
+            using var fog = Demo.On ? Demo.Client(typed ?? Demo.AccessKey)
+                : new FogClient(new Uri(draft.Server), typed ?? draft.ReadToken(), draft.LoadRootCa());
             var version = await fog.GetServerVersionAsync();
             if (typed == null && draft.ReadToken() == null)
                 Show($"Server reached (FOG {version}). No access key yet.", ok: true);

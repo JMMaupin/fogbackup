@@ -1,0 +1,262 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json.Nodes;
+using FogBackup.Models;
+
+namespace FogBackup.Services;
+
+// Demo mode ("--demo", "--screenshots <folder>"): a made-up PC and a made-up
+// FOG server answered in memory, to show and document every screen without a
+// real installation. Addresses are documentation ones (RFC 5737, RFC 7042),
+// names are invented. In this mode nothing is changed on the PC: no restart,
+// no network boot, no power setting, no settings file written.
+public static class Demo
+{
+    public static bool On { get; set; }
+
+    public const string ServerUrl = "https://192.0.2.10/fog";
+    const string ServerIp = "192.0.2.10";
+    const string PcIp = "192.0.2.25";
+    public const string Mac = "00:00:5e:00:53:01";
+    const string Token = "fog_demo_access_key_0000";
+
+    // Variants of the made-up situation, one per screenshot if needed
+    public sealed record Scene(
+        string Name,
+        bool AccessKey = true,
+        bool Registered = true,
+        bool SecureBoot = false,
+        bool WifiOnly = false,
+        // Last backup of this PC: null = finished days ago (no banner)
+        int? LastTaskState = null,
+        int LastTaskMinutesAgo = 0);
+
+    public static Scene Current { get; private set; } = new("home");
+
+    // ------------------------------------------------------------ this PC
+
+    public static PcInfo Pc()
+    {
+        const long GB = 1_000_000_000;
+        var disk = new DiskInfo(0, "NVMe SSD 1TB", 1_000 * GB, "GPT", "NVMe", true,
+        [
+            new(1, PartitionRole.Efi, 1_048_576, 100_000_000, null, null, "FAT32", 68_000_000, null, Guid.Parse("8f3a0c52-1d2b-4e7a-9c01-3b5d6e7f8a91"), 32_000_000),
+            new(2, PartitionRole.Msr, 101_048_576, 16_777_216, null, null, null, null, null, Guid.Parse("4b7e2d10-9a3c-4f58-b6e2-0c1d2e3f4a5b")),
+            new(3, PartitionRole.Windows, 118_000_000, 475 * GB, 'C', "Windows", "NTFS", 295 * GB, null, Guid.Parse("c2d4e6f8-1a3b-4c5d-8e9f-a0b1c2d3e4f5"), 180 * GB),
+            new(4, PartitionRole.Recovery, 475_118_000_000, 750_000_000, null, null, "NTFS", 110_000_000, null, Guid.Parse("7a9c1e3f-5b7d-4f91-a2c4-e6f80a1c3e5d"), 640_000_000),
+            new(5, PartitionRole.Data, 475_868_000_000, 524 * GB, 'D', "Data", "NTFS", 214 * GB, null, Guid.Parse("1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b"), 310 * GB),
+        ], "6a1f9c2e-4b7d-4e3a-9f81-2c5d7e9a0b13");
+        var checks = new List<ReadinessCheck>
+        {
+            new("firmware", "UEFI firmware", CheckState.Ok),
+            new("bitlocker", "BitLocker off", CheckState.Ok),
+            new("faststartup", "Fast startup off", CheckState.Ok),
+            new("hibernation", "Hibernation off", CheckState.Ok, "hiberfil.sys is not in the backup"),
+            new("cable", "Network cable connected", CheckState.Ok),
+            new("netboot", "Network start available (UEFI IPv4)", CheckState.Ok),
+            new("display", "Screen: HDMI on Intel(R) UHD Graphics 770", CheckState.Ok,
+                "HDMI, Generic monitor. The backup screens appear where the BIOS appears"),
+        };
+        return new PcInfo("OFFICE-PC", "Generic", "Desktop PC", "Windows 11 Pro", "UEFI", [disk], checks, Current.SecureBoot);
+    }
+
+    public static ReadinessCheck NetworkCheck() => Current.WifiOnly
+        ? new("cable", "Network cable on the FOG network", CheckState.Failed,
+            "Only Wi-Fi is connected: plug in the network cable, the network start needs it")
+        : new("cable", "Network cable on the FOG network", CheckState.Ok,
+            $"Intel(R) Ethernet Connection I219-V · {PcIp}");
+
+    public static IPAddress ServerAddress => IPAddress.Parse(ServerIp);
+
+    public static string? AccessKey => Current.AccessKey ? Token : null;
+
+    public static Settings Settings() => new()
+    {
+        Server = ServerUrl,
+        RootCaBase64 = "demo",
+        RootCaName = "FOG Server CA",
+        ProtectedToken = Current.AccessKey ? "demo" : null,
+    };
+
+    public static FogClient Client(string? token) => new(new Uri(ServerUrl), token, new FakeFog());
+
+    // ------------------------------------------------------------ the FOG server
+
+    sealed record Host(int Id, string Name, string Mac, int? ImageId, string KernelArgs, string SbEnrollVia = "");
+    sealed record Image(int Id, string Name, string Description, DateTime Created, long Bytes, int PartitionType = 1);
+    sealed record Job(int Id, int HostId, int TypeId, int StateId, int ImageId, DateTime Changed,
+                      double Percent = 0, string Copied = "", string Total = "", string Remaining = "");
+
+    static readonly List<Host> hosts = [];
+    static readonly List<Image> images = [];
+    static readonly List<Job> jobs = [];
+    static readonly object gate = new();
+
+    // Fresh made-up data for a scene (the date of each item follows the clock)
+    public static void Reset(Scene scene)
+    {
+        Current = scene;
+        var now = DateTime.Now;
+        const long GB = 1_000_000_000;
+        lock (gate)
+        {
+            hosts.Clear();
+            images.Clear();
+            jobs.Clear();
+            var sb = scene.SecureBoot ? "fogx_pxe=secureboot " : "";
+            if (scene.Registered)
+                hosts.Add(new(1, "office-pc", Mac, 11, $"fogx=os {sb}fogx_disk=6a1f9c2e-4b7d-4e3a-9f81-2c5d7e9a0b13"));
+            hosts.Add(new(2, "laptop-01", "00:00:5e:00:53:02", 21, "fogx=os fogx_pxe=secureboot", "mok"));
+            hosts.Add(new(3, "workshop-pc", "00:00:5e:00:53:03", 31, "fogx=os"));
+            hosts.Add(new(4, "test-pc", "00:00:5e:00:53:04", 41, "fogx=os"));
+
+            if (scene.Registered)
+            {
+                images.Add(new(11, $"office-pc-os-{now.AddDays(-3):yyyy-MM-dd}-1830", "Before the graphics driver update. Windows + system partitions (fogx), data excluded", now.AddDays(-3).Date.AddHours(18.5), 74 * GB));
+                images.Add(new(12, $"office-pc-os-{now.AddDays(-17):yyyy-MM-dd}-1210", "Windows + system partitions (fogx), data excluded", now.AddDays(-17).Date.AddHours(12.17), 71 * GB));
+                images.Add(new(13, $"office-pc-osdata-{now.AddDays(-30):yyyy-MM-dd}-0915", "Before moving to the new office. Windows + system partitions + data: Data (D:) (fogx)", now.AddDays(-30).Date.AddHours(9.25), 285 * GB));
+            }
+            images.Add(new(21, $"laptop-01-os-{now.AddDays(-6):yyyy-MM-dd}-1745", "Windows + system partitions (fogx), data excluded", now.AddDays(-6).Date.AddHours(17.75), 38 * GB));
+            images.Add(new(31, $"workshop-pc-os-{now:yyyy-MM-dd}-{now.AddMinutes(-9):HHmm}", "Windows + system partitions (fogx), data excluded", now.AddMinutes(-9), 0));
+            images.Add(new(32, $"workshop-pc-os-{now.AddDays(-12):yyyy-MM-dd}-0820", "Windows + system partitions (fogx), data excluded", now.AddDays(-12).Date.AddHours(8.33), 52 * GB));
+            images.Add(new(41, $"test-pc-os-{now.AddDays(-2):yyyy-MM-dd}-1105", "Windows + system partitions (fogx), data excluded", now.AddDays(-2).Date.AddHours(11.08), 23 * GB));
+            images.Add(new(42, $"test-pc-os-{now.AddDays(-2):yyyy-MM-dd}-1105-small", "Copy for a smaller disk (fogx-shrink)", now.AddDays(-2).Date.AddHours(14), 22 * GB));
+
+            if (scene.Registered)
+            {
+                var state = scene.LastTaskState ?? FogTask.Complete;
+                var type = FogClient.TaskCapture;
+                jobs.Add(new(101, 1, type, state, 11, scene.LastTaskState == null
+                    ? now.AddDays(-3).Date.AddHours(18.5).AddMinutes(24)
+                    : now.AddMinutes(-scene.LastTaskMinutesAgo)));
+            }
+            jobs.Add(new(102, 2, FogClient.TaskCapture, FogTask.Complete, 21, now.AddDays(-6).Date.AddHours(18.2)));
+            jobs.Add(new(103, 3, FogClient.TaskCapture, FogTask.InProgress, 31, now.AddMinutes(-2), 42.6, "201.3 GiB", "472.4 GiB", "00:06:40"));
+            jobs.Add(new(104, 4, FogClient.TaskDeploy, FogTask.Complete, 42, now.AddMinutes(-140)));
+        }
+    }
+
+    // Answers the FOG REST API calls of FogClient, as FOG 1.6 would
+    sealed class FakeFog : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            await Task.Delay(120, ct);   // a short wait, as over the network
+            var body = req.Content == null ? null : JsonNode.Parse(await req.Content.ReadAsStringAsync(ct));
+            lock (gate)
+                return Answer(req.Method, req.RequestUri!, body);
+        }
+
+        static HttpResponseMessage Answer(HttpMethod method, Uri uri, JsonNode? body)
+        {
+            var path = uri.AbsolutePath.TrimEnd('/');
+            var filter = Uri.UnescapeDataString(uri.Query).Split("filter=").ElementAtOrDefault(1) ?? "";
+            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            if (path == "/fogx-status/pxe.json")
+                return Ok(new JsonObject
+                {
+                    ["hosts"] = new JsonArray(hosts.Where(h => HostArgs.Get(h.KernelArgs, HostArgs.Pxe) != null)
+                        .Select(h => (JsonNode)new JsonObject { ["mac"] = h.Mac, ["host"] = h.Name, ["profile"] = HostArgs.Get(h.KernelArgs, HostArgs.Pxe) })
+                        .ToArray()),
+                });
+            if (parts.Length == 2 && parts[0] == "fogx-status")
+            {
+                var name = Uri.UnescapeDataString(parts[1]).Replace(".json", "");
+                return images.Any(i => i.Name == name + "-small")
+                    ? Ok(new JsonObject { ["image"] = name, ["state"] = "done", ["step"] = "done", ["percent"] = 100, ["message"] = "", ["updated"] = Utc(DateTime.Now.AddDays(-2)) })
+                    : new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+            if (parts.Length < 2 || parts[0] != "fog") return new HttpResponseMessage(HttpStatusCode.NotFound);
+            var res = parts[1];
+            int? id = parts.Length > 2 && int.TryParse(parts[2], out var n) ? n : null;
+
+            switch (res)
+            {
+                case "system":
+                    return Ok(new JsonObject { ["version"] = "1.6.1" });
+                case "macaddressassociation":
+                    var mac = filter.Replace("mac=", "");
+                    return Page(hosts.Where(h => h.Mac == mac).Select(h => (JsonNode)new JsonObject { ["hostID"] = h.Id, ["mac"] = h.Mac }));
+                case "host" when method == HttpMethod.Get && id is int hid:
+                    return hosts.FirstOrDefault(h => h.Id == hid) is { } host ? Ok(HostJson(host)) : new HttpResponseMessage(HttpStatusCode.NotFound);
+                case "host" when method == HttpMethod.Get:
+                    return Page(hosts.Select(HostJson));
+                case "host" when method == HttpMethod.Post && id is int tid && parts.ElementAtOrDefault(3) == "task":
+                    var h1 = hosts.First(h => h.Id == tid);
+                    jobs.Add(new(jobs.Max(j => j.Id) + 1, tid, Num(body?["taskTypeID"]), FogTask.Queued, h1.ImageId ?? 0, DateTime.Now));
+                    return Ok(new JsonObject());
+                case "host" when method == HttpMethod.Post:
+                    var created = new Host(hosts.Max(h => h.Id) + 1, body!["name"]!.ToString(), body["mac"]!.ToString(),
+                        body["imageID"] is null ? null : Num(body["imageID"]), body["kernelArgs"]?.ToString() ?? "");
+                    hosts.Add(created);
+                    return Ok(HostJson(created));
+                case "host" when method == HttpMethod.Put && id is int uid:
+                    var i0 = hosts.FindIndex(h => h.Id == uid);
+                    var old = hosts[i0];
+                    hosts[i0] = old with
+                    {
+                        ImageId = body?["imageID"] is null ? old.ImageId : Num(body["imageID"]),
+                        KernelArgs = body?["kernelArgs"]?.ToString() ?? old.KernelArgs,
+                        SbEnrollVia = body?["sbenrollvia"]?.ToString() ?? old.SbEnrollVia,
+                    };
+                    return Ok(HostJson(hosts[i0]));
+                case "host" when method == HttpMethod.Delete && id is int cid:
+                    for (var k = 0; k < jobs.Count; k++)
+                        if (jobs[k].HostId == cid && jobs[k].StateId is FogTask.Queued or FogTask.CheckedIn)
+                            jobs[k] = jobs[k] with { StateId = FogTask.Cancelled, Changed = DateTime.Now };
+                    return Ok(new JsonObject());
+                case "image" when method == HttpMethod.Get:
+                    return Page(images.Select(ImageJson));
+                case "image" when method == HttpMethod.Post:
+                    var img = new Image(images.Max(i => i.Id) + 1, body!["name"]!.ToString(), body["description"]?.ToString() ?? "",
+                        DateTime.Now, 0, Num(body["imagePartitionTypeID"]));
+                    images.Add(img);
+                    return Ok(ImageJson(img));
+                case "image" when method == HttpMethod.Delete && id is int did:
+                    images.RemoveAll(i => i.Id == did);
+                    return Ok(new JsonObject());
+                case "task" when parts.ElementAtOrDefault(2) == "current":
+                    return Page(jobs.Where(j => j.StateId is FogTask.Queued or FogTask.CheckedIn or FogTask.InProgress).Select(TaskJson));
+                case "task" when id is int jid:
+                    return jobs.FirstOrDefault(j => j.Id == jid) is { } job ? Ok(TaskJson(job)) : new HttpResponseMessage(HttpStatusCode.NotFound);
+                case "task":
+                    return Page(jobs.Select(TaskJson));
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        static JsonNode HostJson(Host h) => new JsonObject
+        {
+            ["id"] = h.Id, ["name"] = h.Name, ["imageID"] = h.ImageId, ["kernelArgs"] = h.KernelArgs, ["sbenrollvia"] = h.SbEnrollVia,
+        };
+
+        static JsonNode ImageJson(Image i) => new JsonObject
+        {
+            ["id"] = i.Id, ["name"] = i.Name, ["path"] = i.Name, ["description"] = i.Description,
+            ["createdTime"] = Utc(i.Created), ["srvsize"] = i.Bytes, ["imagePartitionTypeID"] = i.PartitionType,
+        };
+
+        static JsonNode TaskJson(Job j) => new JsonObject
+        {
+            ["id"] = j.Id, ["hostID"] = j.HostId, ["typeID"] = j.TypeId, ["stateID"] = j.StateId,
+            ["name"] = $"{(j.TypeId == FogClient.TaskCapture ? "Capture" : "Deploy")} task",
+            ["percent"] = j.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["timeRemaining"] = j.Remaining, ["dataCopied"] = j.Copied, ["dataTotal"] = j.Total,
+            ["imageID"] = j.ImageId, ["stateChangedTime"] = Utc(j.Changed), ["checkInTime"] = Utc(j.Changed),
+        };
+
+        static string Utc(DateTime local) => local.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss");
+
+        static int Num(JsonNode? n) => n != null && int.TryParse(n.ToString(), out var v) ? v : 0;
+
+        static HttpResponseMessage Page(IEnumerable<JsonNode> items) =>
+            Ok(new JsonObject { ["data"] = new JsonArray(items.ToArray()) });
+
+        static HttpResponseMessage Ok(JsonNode n) => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(n.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+    }
+}

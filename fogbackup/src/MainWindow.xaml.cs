@@ -16,6 +16,9 @@ public partial class MainWindow : Window
     // (screen, PNG file): "--snapshot" mode of App
     public (string Page, string File)? SnapshotRequest { get; set; }
 
+    // Folder of the user guide screenshots: "--screenshots" mode of App (demo)
+    public string? ScreenshotFolder { get; set; }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -27,6 +30,12 @@ public partial class MainWindow : Window
         {
             Navigate("home");
             await state.RefreshAsync();
+            if (ScreenshotFolder != null)
+            {
+                await DemoScreenshots.RunAsync(this, state, ScreenshotFolder);
+                Application.Current.Shutdown();
+                return;
+            }
             if (SnapshotRequest is var (page, file))
             {
                 Navigate(page);
@@ -41,7 +50,7 @@ public partial class MainWindow : Window
         // window behind the others: bring it to the foreground
         ContentRendered += (_, _) =>
         {
-            if (SnapshotRequest != null) return;
+            if (SnapshotRequest != null || ScreenshotFolder != null) return;
             Topmost = true;
             Topmost = false;
             Activate();
@@ -86,7 +95,7 @@ public partial class MainWindow : Window
         Navigate((string)item.Tag);
     }
 
-    void SaveSnapshot(string file)
+    internal void SaveSnapshot(string file)
     {
         var root = (FrameworkElement)Content;
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
