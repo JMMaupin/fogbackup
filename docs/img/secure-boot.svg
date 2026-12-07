@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="620" viewBox="0 0 1400 620" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#eef0f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#c3c9d1" stroke-width="3"/>
+    </pattern>
+    <style>
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .zt { font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .native { fill: #eef0f3; stroke: #9aa3ae; stroke-width: 1.2; }
+      .fogx { fill: #e0ecff; stroke: #3b6fd8; stroke-width: 1.4; }
+      .app { fill: #dcf5e3; stroke: #2f9e5b; stroke-width: 1.4; }
+      .hw { fill: #fff7e0; stroke: #c99a2e; stroke-width: 1.2; }
+      .warn { fill: #fdecec; stroke: #d14343; stroke-width: 1.4; }
+      .white { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.2; }
+      .empty { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 3; }
+      .bt { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .t { fill: #1e293b; font-size: 13px; }
+      .s { fill: #475569; font-size: 12px; }
+      .xs { fill: #475569; font-size: 11px; }
+      .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+      .line { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .plain { stroke: #334155; stroke-width: 1.6; fill: none; }
+      .thin { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+      .num { fill: #0f172a; }
+      .numt { fill: #ffffff; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1400" height="620" fill="#ffffff"/>
+  <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">Secure Boot: have FOG trusted, once per PC</text>
+  <text x="30" y="56" class="s">Schematic screens (layout simplified, wording as shown on the PC). Sit in front of the PC: screen 3 waits only 10 seconds.</text>
+  <rect x="30" y="80" width="305" height="190" rx="8" class="app" />
+  <rect x="30" y="80" width="305" height="26" rx="8" class="white" />
+  <text x="54" y="98" class="s" style="font-weight:700">FogBackup</text>
+  <text x="44" y="132" class="bt">Trust FOG</text>
+  <text x="44" y="156" class="s">Secure Boot is on: this PC</text>
+  <text x="44" y="176" class="s">must trust FOG once</text>
+  <rect x="44" y="186" width="150" height="26" rx="4" class="fogx" />
+  <text x="119" y="204" class="t" style="font-weight:700" text-anchor="middle">Prepare</text>
+  <rect x="44" y="226" width="150" height="26" rx="4" class="fogx" />
+  <text x="119" y="244" class="t" style="font-weight:700" text-anchor="middle">Restart now</text>
+  <circle cx="34" cy="84" r="12" fill="#0f172a"/>
+  <text x="34" y="88" class="numt">1</text>
+  <text x="30" y="292" class="t" style="font-weight:700">Trust FOG… → Prepare → Restart now</text>
+  <text x="30" y="310" class="s">the PC starts from the network</text>
+  <path d="M338,175.0 L372,175.0" class="line"/>
+  <rect x="375" y="80" width="305" height="190" rx="6" fill="#0b0f14"/>
+  <text x="389" y="106" class="mono" fill="#ffffff" font-weight="700">FOG menu</text>
+  <text x="389" y="134" class="mono" fill="#cbd5e1">Boot from hard disk</text>
+  <text x="389" y="156" class="mono" fill="#cbd5e1">...</text>
+  <rect x="383" y="164" width="289" height="20" fill="#e5e7eb"/>
+  <text x="389" y="178" class="mono" fill="#0b0f14" font-weight="700">Enroll Secure Boot Key</text>
+  <text x="389" y="200" class="mono" fill="#cbd5e1">  (MOK attended setup)</text>
+  <text x="389" y="222" class="mono" fill="#cbd5e1">...</text>
+  <circle cx="379" cy="84" r="12" fill="#0f172a"/>
+  <text x="379" y="88" class="numt">2</text>
+  <text x="375" y="292" class="t" style="font-weight:700">Arrow keys, then Enter</text>
+  <text x="375" y="310" class="s">the menu waits 15 seconds</text>
+  <path d="M683,175.0 L717,175.0" class="line"/>
+  <rect x="720" y="80" width="305" height="190" rx="6" fill="#1f3fa8"/>
+  <text x="734" y="106" class="mono" fill="#ffffff" font-weight="700">Shim UEFI key management</text>
+  <text x="734" y="134" class="mono" fill="#e5e7eb"></text>
+  <text x="734" y="156" class="mono" fill="#e5e7eb">Press any key to perform</text>
+  <text x="734" y="178" class="mono" fill="#e5e7eb">MOK management</text>
+  <text x="734" y="200" class="mono" fill="#e5e7eb"></text>
+  <text x="734" y="222" class="mono" fill="#e5e7eb">Booting in 10 seconds</text>
+  <circle cx="724" cy="84" r="12" fill="#d14343"/>
+  <text x="724" y="88" class="numt">3</text>
+  <text x="720" y="292" class="t" style="font-weight:700">Press a key within 10 seconds</text>
+  <text x="720" y="310" class="s">missed: Start again… in FogBackup</text>
+  <path d="M1028,175.0 L1062,175.0" class="line"/>
+  <rect x="1065" y="80" width="305" height="190" rx="6" fill="#1f3fa8"/>
+  <text x="1079" y="106" class="mono" fill="#ffffff" font-weight="700">Perform MOK management</text>
+  <text x="1079" y="134" class="mono" fill="#e5e7eb">Continue boot</text>
+  <rect x="1073" y="142" width="289" height="20" fill="#ffffff"/>
+  <text x="1079" y="156" class="mono" fill="#1f3fa8" font-weight="700">Enroll key from disk</text>
+  <text x="1079" y="178" class="mono" fill="#e5e7eb">Enroll hash from disk</text>
+  <circle cx="1069" cy="84" r="12" fill="#0f172a"/>
+  <text x="1069" y="88" class="numt">4</text>
+  <text x="1065" y="292" class="t" style="font-weight:700">Enroll key from disk</text>
+  <text x="1065" y="310" class="s"></text>
+  <rect x="30" y="350" width="305" height="190" rx="6" fill="#1f3fa8"/>
+  <text x="44" y="376" class="mono" fill="#ffffff" font-weight="700">Select Key</text>
+  <text x="44" y="404" class="mono" fill="#e5e7eb">EFI system partition</text>
+  <text x="44" y="426" class="mono" fill="#e5e7eb">...</text>
+  <rect x="38" y="434" width="289" height="20" fill="#ffffff"/>
+  <text x="44" y="448" class="mono" fill="#1f3fa8" font-weight="700">iPXE</text>
+  <text x="44" y="470" class="mono" fill="#e5e7eb">  → MOK.der</text>
+  <circle cx="34" cy="354" r="12" fill="#0f172a"/>
+  <text x="34" y="358" class="numt">5</text>
+  <text x="30" y="562" class="t" style="font-weight:700">the last iPXE volume → MOK.der</text>
+  <text x="30" y="580" class="s"></text>
+  <path d="M338,445.0 L372,445.0" class="line"/>
+  <rect x="375" y="350" width="305" height="190" rx="6" fill="#1f3fa8"/>
+  <text x="389" y="376" class="mono" fill="#ffffff" font-weight="700">[Enroll MOK]</text>
+  <text x="389" y="404" class="mono" fill="#e5e7eb">View key 0</text>
+  <rect x="383" y="412" width="289" height="20" fill="#ffffff"/>
+  <text x="389" y="426" class="mono" fill="#1f3fa8" font-weight="700">Continue</text>
+  <circle cx="379" cy="354" r="12" fill="#0f172a"/>
+  <text x="379" y="358" class="numt">6</text>
+  <text x="375" y="562" class="t" style="font-weight:700">optional: View key 0</text>
+  <text x="375" y="580" class="s">shows &quot;FOG Secure Boot CA&quot;; then Continue</text>
+  <path d="M683,445.0 L717,445.0" class="line"/>
+  <rect x="720" y="350" width="305" height="190" rx="6" fill="#1f3fa8"/>
+  <text x="734" y="376" class="mono" fill="#ffffff" font-weight="700">Enroll the key(s)?</text>
+  <text x="734" y="404" class="mono" fill="#e5e7eb">No</text>
+  <rect x="728" y="412" width="289" height="20" fill="#ffffff"/>
+  <text x="734" y="426" class="mono" fill="#1f3fa8" font-weight="700">Yes</text>
+  <text x="734" y="448" class="mono" fill="#e5e7eb"></text>
+  <text x="734" y="470" class="mono" fill="#e5e7eb">then: Reboot</text>
+  <circle cx="724" cy="354" r="12" fill="#0f172a"/>
+  <text x="724" y="358" class="numt">7</text>
+  <text x="720" y="562" class="t" style="font-weight:700">Yes → Reboot</text>
+  <text x="720" y="580" class="s">Windows starts again</text>
+  <path d="M1028,445.0 L1062,445.0" class="line"/>
+  <rect x="1065" y="350" width="305" height="190" rx="8" class="app" />
+  <rect x="1065" y="350" width="305" height="26" rx="8" class="white" />
+  <text x="1089" y="368" class="s" style="font-weight:700">FogBackup</text>
+  <text x="1079" y="402" class="bt">Did the PC enrol the key?</text>
+  <rect x="1079" y="416" width="150" height="26" rx="4" class="fogx" />
+  <text x="1154" y="434" class="t" style="font-weight:700" text-anchor="middle">Yes, it is done</text>
+  <text x="1079" y="466" class="s">Home: the Secure Boot line</text>
+  <text x="1079" y="486" class="s">turns green (&quot;trusts FOG&quot;)</text>
+  <circle cx="1069" cy="354" r="12" fill="#0f172a"/>
+  <text x="1069" y="358" class="numt">8</text>
+  <text x="1065" y="562" class="t" style="font-weight:700">Yes, it is done</text>
+  <text x="1065" y="580" class="s">backups and restores now work with Secure Boot on</text>
+</svg>

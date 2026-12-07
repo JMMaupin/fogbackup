@@ -40,6 +40,8 @@ The whole picture, piece by piece: [ARCHITECTURE.md](ARCHITECTURE.md).
 | `<pc>-win-<date>` | C: only ("Include system partitions" unticked) | the same disk only |
 | `…-small` | reduced copy of an `-os-` backup, made on the server | a smaller disk |
 
+![What is backed up, and what a restore writes](img/partitions.svg)
+
 Times measured on a test desktop PC: backup 3 to 5 min, restore 3 to 4 min
 (C: of 13 GB compressed), reduced copy 20 to 25 min on the server. With a
 data partition holding 11 GB (`-osdata-`): backup 5 min, restore 2 min 30
@@ -179,6 +181,8 @@ Hovering over a box gives the details.
 
 ## Back up this PC
 
+![What happens after each click](img/timeline.svg)
+
 ![Back up screen: system partitions, data partitions, note](screenshots/backup.png)
 
 1. **Back up now** (or the **Back up** menu).
@@ -232,6 +236,12 @@ Example check, with a 10 GB file on D::
 | Folder added on D: after the backup | marker for what follows |
 | Restore, box unticked | C: and Recovery only; D: not transferred, the folder **stayed** |
 | Restore, box ticked (Restore another PC, from another PC) | C:, Recovery then D:; the folder is **gone**, the 10 GB file is there |
+
+## Which restore?
+
+Three questions decide; the next two sections detail each branch.
+
+![Which restore: decision in three questions](img/restore-choice.svg)
 
 ## Restore this PC (Windows still starts)
 
@@ -356,6 +366,8 @@ Home says so: "Secure Boot is on: this PC must trust FOG once".
 7. Open FogBackup again: **Yes, it is done**. The Secure Boot line turns
    green.
 
+![Secure Boot: the screens of the key enrolment](img/secure-boot.svg)
+
 Screen missed: **Start again…** on Home. After that, backups and restores
 work with Secure Boot on, with nothing more to do.
 
@@ -416,6 +428,11 @@ Optional. If the notification relay is installed (see
 notification service (phone, messaging…). Nothing to set per PC.
 
 ## If something gets stuck
+
+When a PC does not reach FOG, follow its path: which step of this
+sequence fails tells where to look (cable and firmware, DHCP, TFTP, task).
+
+![Network boot: how a PC reaches FOG](img/network-boot.svg)
 
 | Symptom | What to do |
 | --- | --- |

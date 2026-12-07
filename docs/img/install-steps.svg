@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="834" viewBox="0 0 1400 834" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#eef0f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#c3c9d1" stroke-width="3"/>
+    </pattern>
+    <style>
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .zt { font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .native { fill: #eef0f3; stroke: #9aa3ae; stroke-width: 1.2; }
+      .fogx { fill: #e0ecff; stroke: #3b6fd8; stroke-width: 1.4; }
+      .app { fill: #dcf5e3; stroke: #2f9e5b; stroke-width: 1.4; }
+      .hw { fill: #fff7e0; stroke: #c99a2e; stroke-width: 1.2; }
+      .warn { fill: #fdecec; stroke: #d14343; stroke-width: 1.4; }
+      .white { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.2; }
+      .empty { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 3; }
+      .bt { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .t { fill: #1e293b; font-size: 13px; }
+      .s { fill: #475569; font-size: 12px; }
+      .xs { fill: #475569; font-size: 11px; }
+      .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+      .line { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .plain { stroke: #334155; stroke-width: 1.6; fill: none; }
+      .thin { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+      .num { fill: #0f172a; }
+      .numt { fill: #ffffff; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1400" height="834" fill="#ffffff"/>
+  <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">Installation, step by step</text>
+  <text x="30" y="56" class="s">Read from top to bottom. Each column is a place where you work; each box gives its section of INSTALL.md.</text>
+  <rect x="34" y="74" width="260" height="750" rx="12" class="zone" />
+  <text x="50" y="100" class="zt">Hypervisor</text>
+  <rect x="302" y="74" width="260" height="750" rx="12" class="zone" />
+  <text x="318" y="100" class="zt">FOG server (Debian VM)</text>
+  <rect x="570" y="74" width="260" height="750" rx="12" class="zone" />
+  <text x="586" y="100" class="zt">FOG web interface</text>
+  <rect x="838" y="74" width="260" height="750" rx="12" class="zone" />
+  <text x="854" y="100" class="zt">Development PC</text>
+  <rect x="1106" y="74" width="260" height="750" rx="12" class="zone" />
+  <text x="1122" y="100" class="zt">Windows PCs</text>
+  <rect x="48" y="124" width="232" height="84" rx="8" class="hw" />
+  <circle cx="52" cy="128" r="12" fill="#0f172a"/>
+  <text x="52" y="132" class="numt">1</text>
+  <text x="72" y="146" class="bt">Create the VM</text>
+  <text x="270" y="146" class="xs" text-anchor="end">§3–4</text>
+  <text x="62" y="166" class="s">Debian 13, static address</text>
+  <text x="62" y="182" class="s">2 vCPU · 4 GB RAM · 32 GB</text>
+  <text x="62" y="198" class="s">images: big disk or NAS share</text>
+  <rect x="316" y="224" width="232" height="84" rx="8" class="native" />
+  <circle cx="320" cy="228" r="12" fill="#0f172a"/>
+  <text x="320" y="232" class="numt">2</text>
+  <text x="340" y="246" class="bt">Install FOG 1.6.1</text>
+  <text x="538" y="246" class="xs" text-anchor="end">§5</text>
+  <text x="330" y="266" class="s">official installfog.sh</text>
+  <text x="330" y="282" class="s">no DHCP service of its own</text>
+  <text x="330" y="298" class="s">a few FOG settings</text>
+  <path d="M164.0,208 L164.0,216.0 L432.0,216.0 L432.0,222" class="line"/>
+  <rect x="316" y="324" width="232" height="84" rx="8" class="fogx" />
+  <circle cx="320" cy="328" r="12" fill="#0f172a"/>
+  <text x="320" y="332" class="numt">3</text>
+  <text x="340" y="346" class="bt">Install fogx</text>
+  <text x="538" y="346" class="xs" text-anchor="end">§6</text>
+  <text x="330" y="366" class="s">copy this repository</text>
+  <text x="330" y="382" class="s">fill in site.conf</text>
+  <text x="330" y="398" class="s">sudo install.sh ./site.conf</text>
+  <path d="M432.0,308 L432.0,316.0 L432.0,316.0 L432.0,322" class="line"/>
+  <rect x="1120" y="424" width="232" height="84" rx="8" class="app" />
+  <circle cx="1124" cy="428" r="12" fill="#0f172a"/>
+  <text x="1124" y="432" class="numt">4</text>
+  <text x="1144" y="446" class="bt">Test the network boot</text>
+  <text x="1342" y="446" class="xs" text-anchor="end">§7</text>
+  <text x="1134" y="466" class="s">one PC: F12 → IPv4</text>
+  <text x="1134" y="482" class="s">the FOG menu appears</text>
+  <text x="1134" y="498" class="s">served by the proxy DHCP</text>
+  <path d="M432.0,408 L432.0,416.0 L1236.0,416.0 L1236.0,422" class="line"/>
+  <rect x="584" y="524" width="232" height="84" rx="8" class="native" />
+  <circle cx="588" cy="528" r="12" fill="#0f172a"/>
+  <text x="588" y="532" class="numt">5</text>
+  <text x="608" y="546" class="bt">Access key</text>
+  <text x="806" y="546" class="xs" text-anchor="end">§9.1</text>
+  <text x="598" y="566" class="s">role FogBackup</text>
+  <text x="598" y="582" class="s">user fogbackup (API only)</text>
+  <text x="598" y="598" class="s">Issue Token → fog_…</text>
+  <path d="M1236.0,508 L1236.0,516.0 L700.0,516.0 L700.0,522" class="line"/>
+  <rect x="852" y="624" width="232" height="84" rx="8" class="app" />
+  <circle cx="856" cy="628" r="12" fill="#0f172a"/>
+  <text x="856" y="632" class="numt">6</text>
+  <text x="876" y="646" class="bt">Publish FogBackup</text>
+  <text x="1074" y="646" class="xs" text-anchor="end">§9.2–9.3</text>
+  <text x="866" y="666" class="s">FOG&#x27;s root certificate</text>
+  <text x="866" y="682" class="s">tools/publish-vm.sh</text>
+  <text x="866" y="698" class="s">→ the VM serves the .exe</text>
+  <path d="M700.0,608 L700.0,616.0 L968.0,616.0 L968.0,622" class="line"/>
+  <rect x="1120" y="724" width="232" height="84" rx="8" class="app" />
+  <circle cx="1124" cy="728" r="12" fill="#0f172a"/>
+  <text x="1124" y="732" class="numt">7</text>
+  <text x="1144" y="746" class="bt">On each PC</text>
+  <text x="1342" y="746" class="xs" text-anchor="end">§9.4, GUIDE</text>
+  <text x="1134" y="766" class="s">Get-FogBackup.bat</text>
+  <text x="1134" y="782" class="s">Settings: paste the key</text>
+  <text x="1134" y="798" class="s">Back up</text>
+  <path d="M968.0,708 L968.0,716.0 L1236.0,716.0 L1236.0,722" class="line"/>
+</svg>

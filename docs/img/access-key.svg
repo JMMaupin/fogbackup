@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="600" viewBox="0 0 1400 600" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#eef0f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#c3c9d1" stroke-width="3"/>
+    </pattern>
+    <style>
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .zt { font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .native { fill: #eef0f3; stroke: #9aa3ae; stroke-width: 1.2; }
+      .fogx { fill: #e0ecff; stroke: #3b6fd8; stroke-width: 1.4; }
+      .app { fill: #dcf5e3; stroke: #2f9e5b; stroke-width: 1.4; }
+      .hw { fill: #fff7e0; stroke: #c99a2e; stroke-width: 1.2; }
+      .warn { fill: #fdecec; stroke: #d14343; stroke-width: 1.4; }
+      .white { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.2; }
+      .empty { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 3; }
+      .bt { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .t { fill: #1e293b; font-size: 13px; }
+      .s { fill: #475569; font-size: 12px; }
+      .xs { fill: #475569; font-size: 11px; }
+      .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+      .line { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .plain { stroke: #334155; stroke-width: 1.6; fill: none; }
+      .thin { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+      .num { fill: #0f172a; }
+      .numt { fill: #ffffff; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1400" height="600" fill="#ffffff"/>
+  <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">FogBackup&#x27;s access key: three objects in FOG, one paste per PC</text>
+  <text x="30" y="56" class="s">Done once per FOG server, in the FOG web interface (INSTALL.md §9.1). The key can do only what the role allows.</text>
+  <rect x="30" y="82" width="320" height="362" rx="8" class="native" />
+  <circle cx="34" cy="86" r="12" fill="#0f172a"/>
+  <text x="34" y="90" class="numt">1</text>
+  <text x="54" y="106" class="bt">Role  FogBackup</text>
+  <text x="46" y="126" class="s">Roles → Create New Role → Permissions</text>
+  <text x="156" y="158" class="xs" text-anchor="middle">View</text>
+  <text x="195" y="158" class="xs" text-anchor="middle">Create</text>
+  <text x="234" y="158" class="xs" text-anchor="middle">Edit</text>
+  <text x="273" y="158" class="xs" text-anchor="middle">Delete</text>
+  <text x="312" y="158" class="xs" text-anchor="middle">Task</text>
+  <text x="46" y="183" class="t">Hosts</text>
+  <rect x="150" y="172" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M152.5,178.5 L155,181 L160,175" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="189" y="172" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M191.5,178.5 L194,181 L199,175" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="228" y="172" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M230.5,178.5 L233,181 L238,175" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="267" y="172" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="306" y="172" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M308.5,178.5 L311,181 L316,175" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="46" y="209" class="t">Images</text>
+  <rect x="150" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M152.5,204.5 L155,207 L160,201" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="189" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M191.5,204.5 L194,207 L199,201" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="228" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="267" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M269.5,204.5 L272,207 L277,201" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="306" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M308.5,204.5 L311,207 L316,201" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="46" y="235" class="t">Storage Groups</text>
+  <rect x="150" y="224" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M152.5,230.5 L155,233 L160,227" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="189" y="224" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="228" y="224" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="267" y="224" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="306" y="224" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <text x="46" y="261" class="t">Tasks</text>
+  <rect x="150" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M152.5,256.5 L155,259 L160,253" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <rect x="189" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="228" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="267" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <rect x="306" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M308.5,256.5 L311,259 L316,253" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="46" y="288" class="xs">every other row: nothing ticked</text>
+  <rect x="46" y="304" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <text x="64" y="315" class="t">Administrator (full access)</text>
+  <text x="46" y="350" class="s" style="font-weight:700">Task Types tab</text>
+  <rect x="46" y="362" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M48.5,368.5 L51,371 L56,365" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="64" y="373" class="t">Capture</text>
+  <rect x="140" y="362" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M142.5,368.5 L145,371 L150,365" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="158" y="373" class="t">Deploy</text>
+  <rect x="46" y="386" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <text x="64" y="397" class="t">All task types, including later ones</text>
+  <text x="46" y="426" class="xs">no users, settings or storage nodes</text>
+  <rect x="370" y="82" width="320" height="362" rx="8" class="native" />
+  <circle cx="374" cy="86" r="12" fill="#0f172a"/>
+  <text x="374" y="90" class="numt">2</text>
+  <text x="394" y="106" class="bt">User  fogbackup</text>
+  <text x="386" y="126" class="s">Users → Create New User</text>
+  <text x="386" y="162" class="s">User Name</text>
+  <rect x="470" y="146" width="200" height="24" rx="4" class="white" />
+  <text x="478" y="163" class="t mono">fogbackup</text>
+  <rect x="386" y="188" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M388.5,194.5 L391,197 L396,191" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="404" y="199" class="t" style="font-weight:700">API Only Account</text>
+  <text x="404" y="218" class="xs">a service account: it may hold API</text>
+  <text x="404" y="233" class="xs">tokens and can never sign in</text>
+  <text x="404" y="248" class="xs">to this interface</text>
+  <text x="386" y="284" class="s" style="font-weight:700">Roles tab</text>
+  <rect x="386" y="296" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <path d="M388.5,302.5 L391,305 L396,299" stroke="#2f9e5b" stroke-width="2" fill="none"/>
+  <text x="404" y="307" class="t">FogBackup</text>
+  <rect x="386" y="320" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
+  <text x="404" y="331" class="t">Administrator</text>
+  <text x="386" y="374" class="s">no password, no web sign-in:</text>
+  <text x="386" y="392" class="s">only its tokens can be used</text>
+  <rect x="710" y="82" width="320" height="362" rx="8" class="native" />
+  <circle cx="714" cy="86" r="12" fill="#0f172a"/>
+  <text x="714" y="90" class="numt">3</text>
+  <text x="734" y="106" class="bt">Token</text>
+  <text x="726" y="126" class="s">user fogbackup → API → Issue Token</text>
+  <text x="726" y="162" class="s">Name</text>
+  <rect x="790" y="146" width="220" height="24" rx="4" class="white" />
+  <text x="798" y="163" class="t">FogBackup PCs</text>
+  <text x="726" y="194" class="s">Expires</text>
+  <rect x="790" y="178" width="220" height="24" rx="4" class="white" />
+  <text x="798" y="195" class="xs">(empty: no expiry)</text>
+  <rect x="726" y="222" width="288" height="150" rx="6" class="white" stroke="#334155" stroke-width="1.6"/>
+  <text x="740" y="246" class="bt">Copy this token now</text>
+  <rect x="740" y="260" width="260" height="26" rx="4" class="native" />
+  <text x="750" y="278" class="t mono">fog_••••••••••••••••••••</text>
+  <text x="740" y="308" class="t" style="font-weight:700;fill:#b42318">Shown only this once:</text>
+  <text x="740" y="326" class="t" style="fill:#b42318">copy it into a password manager</text>
+  <rect x="940" y="338" width="60" height="24" rx="4" class="fogx" />
+  <text x="970" y="355" class="t" text-anchor="middle">Done</text>
+  <text x="726" y="398" class="xs">FOG keeps only a hash of it</text>
+  <text x="726" y="414" class="xs">all tokens: FOG Configuration → API Tokens</text>
+  <rect x="1050" y="82" width="320" height="362" rx="8" class="app" />
+  <circle cx="1054" cy="86" r="12" fill="#0f172a"/>
+  <text x="1054" y="90" class="numt">4</text>
+  <text x="1074" y="106" class="bt">FogBackup, on each PC</text>
+  <text x="1066" y="126" class="s">Settings screen, the first time</text>
+  <text x="1066" y="162" class="s">Server</text>
+  <rect x="1140" y="146" width="210" height="24" rx="4" class="white" />
+  <text x="1148" y="163" class="t mono">https://192.0.2.10/fog</text>
+  <text x="1066" y="194" class="s">Access key</text>
+  <rect x="1140" y="178" width="210" height="24" rx="4" class="white" />
+  <text x="1148" y="195" class="t mono">••••••••••••••</text>
+  <rect x="1066" y="218" width="130" height="28" rx="4" class="white" />
+  <text x="1131" y="237" class="t" text-anchor="middle">Test connection</text>
+  <rect x="1206" y="218" width="70" height="28" rx="4" class="fogx" />
+  <text x="1241" y="237" class="t" text-anchor="middle">Save</text>
+  <text x="1066" y="278" class="t" style="font-weight:700;fill:#1f7a44">✔ FOG server connected</text>
+  <text x="1066" y="314" class="s">Windows encrypts the key for this</text>
+  <text x="1066" y="332" class="s">PC only (DPAPI): paste it again on</text>
+  <text x="1066" y="350" class="s">every PC. One key can serve all PCs,</text>
+  <text x="1066" y="368" class="s">or one key per group of PCs.</text>
+  <path d="M352,263.0 L368,263.0" class="line"/>
+  <path d="M692,263.0 L708,263.0" class="line"/>
+  <path d="M1032,263.0 L1048,263.0" class="line"/>
+  <rect x="30" y="470" width="1340" height="110" rx="12" class="zone" />
+  <text x="48" y="496" class="zt">Lost or leaked key</text>
+  <text x="48" y="518" class="s">never shown again, and that is fine:</text>
+  <rect x="330" y="500" width="230" height="56" rx="8" class="white" />
+  <text x="344" y="524" class="bt">Issue a new token</text>
+  <text x="344" y="543" class="s">(card 3)</text>
+  <path d="M562,528 L586,528" class="line"/>
+  <rect x="590" y="500" width="230" height="56" rx="8" class="white" />
+  <text x="604" y="524" class="bt">Paste it on the PCs</text>
+  <text x="604" y="543" class="s">(card 4)</text>
+  <path d="M822,528 L846,528" class="line"/>
+  <rect x="850" y="500" width="230" height="56" rx="8" class="warn" />
+  <text x="864" y="524" class="bt">Old token: Disable selected</text>
+  <text x="864" y="543" class="s">or Delete selected</text>
+  <rect x="1110" y="500" width="230" height="56" rx="8" class="white" />
+  <text x="1124" y="524" class="bt">Last Used column</text>
+  <text x="1124" y="543" class="s">tells if a key is still used</text>
+</svg>

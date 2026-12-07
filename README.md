@@ -39,6 +39,8 @@ and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
   also handles Secure Boot (enrolling FOG's key once per PC), restoring
   another PC, and an overview of all PCs.
 
+![What is backed up, and what a restore writes](docs/img/partitions.svg)
+
 Standard FOG captures either the whole disk (data included), or one
 partition. Its "Resizable" mode shrinks and moves every NTFS partition of the
 source PC, D: included. fogx adds the missing choice.
@@ -71,6 +73,8 @@ kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
 | [docs/](docs/) | [ARCHITECTURE.md](docs/ARCHITECTURE.md) and its diagram, [INSTALL.md](docs/INSTALL.md), [GUIDE.md](docs/GUIDE.md), [GUIDE.fr.md](docs/GUIDE.fr.md), [screenshots/](docs/screenshots/) |
 
 ## Getting started
+
+![Installation, step by step](docs/img/install-steps.svg)
 
 1. Read [docs/INSTALL.md](docs/INSTALL.md): a Debian 13 VM (Hyper-V on an
    always-on Windows 11 Pro PC, or a NAS hypervisor), FOG 1.6.1, image

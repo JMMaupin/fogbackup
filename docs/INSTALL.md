@@ -14,6 +14,8 @@ this procedure. Please report what you find.
 
 ## In short
 
+![Installation, step by step](img/install-steps.svg)
+
 | # | Where | What | Section |
 | --- | --- | --- | --- |
 | 1 | hypervisor | a Debian 13 VM with a static address, and the image storage (a large disk, or a NAS share) | [3](#3-variant-a-hyper-v-on-windows-11-pro-images-on-a-local-disk), [4](#4-variant-b-a-nas-as-storage-node-nfs) |
@@ -56,6 +58,8 @@ itself used about 4 GB of it). A Windows backup without data partitions was
 13 GB compressed on a test PC.
 
 ## 2. Network requirements
+
+![Network boot: how a PC reaches FOG](img/network-boot.svg)
 
 - **A single DHCP server on the LAN.** If both the Internet box and another
   device (NAS, router) serve DHCP, turn one off. With two servers, a PC may
@@ -560,6 +564,8 @@ allows, and it can never sign in to the web interface. This is done once
 per FOG server, in about ten minutes, in the FOG web interface
 (`https://192.0.2.10/fog/management`, signed in as the FOG administrator
 created during the installation).
+
+![FogBackup's access key: role, user, token, paste per PC](img/access-key.svg)
 
 The three objects, and why:
 

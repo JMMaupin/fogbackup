@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="930" viewBox="0 0 1400 930" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#eef0f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#c3c9d1" stroke-width="3"/>
+    </pattern>
+    <style>
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .zt { font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .native { fill: #eef0f3; stroke: #9aa3ae; stroke-width: 1.2; }
+      .fogx { fill: #e0ecff; stroke: #3b6fd8; stroke-width: 1.4; }
+      .app { fill: #dcf5e3; stroke: #2f9e5b; stroke-width: 1.4; }
+      .hw { fill: #fff7e0; stroke: #c99a2e; stroke-width: 1.2; }
+      .warn { fill: #fdecec; stroke: #d14343; stroke-width: 1.4; }
+      .white { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.2; }
+      .empty { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 3; }
+      .bt { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .t { fill: #1e293b; font-size: 13px; }
+      .s { fill: #475569; font-size: 12px; }
+      .xs { fill: #475569; font-size: 11px; }
+      .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+      .line { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .plain { stroke: #334155; stroke-width: 1.6; fill: none; }
+      .thin { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+      .num { fill: #0f172a; }
+      .numt { fill: #ffffff; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1400" height="930" fill="#ffffff"/>
+  <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">Which restore? A decision in three questions</text>
+  <text x="30" y="56" class="s">Green: what you do in FogBackup. Yellow: a question. Nothing is written to the PC before its last click (or F12).</text>
+  <rect x="520" y="74" width="360" height="46" rx="8" class="white" />
+  <text x="700" y="103" class="bt" text-anchor="middle">A PC must go back to an earlier backup</text>
+  <path d="M700,120 L700,152" class="line"/>
+  <rect x="470" y="154" width="460" height="56" rx="8" class="hw" />
+  <text x="700" y="180" class="bt" text-anchor="middle">Does Windows still start on it,</text>
+  <text x="700" y="199" class="bt" text-anchor="middle">with the same disk?</text>
+  <path d="M470,182 L290,182 L290,250" class="line"/>
+  <text x="380" y="174" class="t halo" style="font-weight:700">yes</text>
+  <rect x="60" y="252" width="460" height="176" rx="8" class="app" />
+  <text x="74" y="274" class="bt">On that PC: Restore</text>
+  <text x="74" y="293" class="s">&quot;Restore this PC&quot; in the guide</text>
+  <text x="74" y="314" class="t">1  choose the backup (date)</text>
+  <text x="74" y="333" class="t">2  read the before / after comparison</text>
+  <text x="74" y="352" class="t">3  tick the confirmation → Restore</text>
+  <text x="74" y="371" class="t">4  red banner: Restart and restore</text>
+  <text x="74" y="390" class="s">the PC restores and returns to Windows;</text>
+  <text x="74" y="409" class="s">D: is not touched</text>
+  <rect x="60" y="452" width="460" height="112" rx="8" class="white" />
+  <text x="74" y="474" class="bt">-osdata- backup (data partition inside)</text>
+  <text x="74" y="495" class="s">&quot;Also put back Data (D:)…&quot; brings D: back to the</text>
+  <text x="74" y="514" class="s">date of the backup: changes since then are lost.</text>
+  <text x="74" y="533" class="s">Unticked: D: stays as it is.</text>
+  <rect x="60" y="588" width="460" height="92" rx="8" class="white" />
+  <text x="74" y="610" class="bt">Changed your mind?</text>
+  <text x="74" y="631" class="s">Cancel, or leave the screen: FOG is cleaned up,</text>
+  <text x="74" y="650" class="s">nothing happened on the PC.</text>
+  <path d="M930,182 L1110,182 L1110,250" class="line"/>
+  <text x="1000" y="174" class="t halo" style="font-weight:700">no</text>
+  <rect x="880" y="252" width="460" height="80" rx="8" class="app" />
+  <text x="894" y="274" class="bt">On any working PC: Restore another PC</text>
+  <text x="894" y="295" class="s">choose the PC to restore, then its backup</text>
+  <path d="M1110,332 L1110,362" class="line"/>
+  <rect x="880" y="364" width="460" height="50" rx="8" class="hw" />
+  <text x="1110" y="395" class="bt" text-anchor="middle">Was the disk replaced or wiped?</text>
+  <path d="M880,389 L742,389" class="line"/>
+  <text x="850" y="381" class="t halo" style="font-weight:700" text-anchor="end">no</text>
+  <rect x="560" y="364" width="180" height="50" rx="8" class="app" />
+  <text x="574" y="395" class="bt">tick nothing</text>
+  <path d="M1110,414 L1110,444" class="line"/>
+  <text x="1120" y="434" class="t halo" style="font-weight:700">yes</text>
+  <rect x="880" y="446" width="460" height="72" rx="8" class="app" />
+  <text x="894" y="468" class="bt">tick &quot;The disk was replaced or wiped&quot;</text>
+  <text x="894" y="489" class="s">+ its confirmation: the whole disk is erased</text>
+  <path d="M1110,518 L1110,548" class="line"/>
+  <rect x="880" y="550" width="460" height="50" rx="8" class="hw" />
+  <text x="1110" y="581" class="bt" text-anchor="middle">Is the new disk smaller?</text>
+  <path d="M1110,600 L1110,630" class="line"/>
+  <text x="1120" y="620" class="t halo" style="font-weight:700">yes</text>
+  <rect x="880" y="632" width="460" height="92" rx="8" class="app" />
+  <text x="894" y="654" class="bt">also tick &quot;The new disk is smaller…&quot;</text>
+  <text x="894" y="675" class="s">needs the reduced copy; if missing, run on the server:</text>
+  <text x="894" y="694" class="t mono">sudo fogx-shrink &lt;backup&gt;   (20 to 25 min)</text>
+  <path d="M880,575 L650,575 L650,770" class="line"/>
+  <text x="850" y="567" class="t halo" style="font-weight:700" text-anchor="end">no</text>
+  <path d="M650,414 L650,575" class="plain"/>
+  <path d="M1110,724 L1110,748 L700,748 L700,770" class="line"/>
+  <rect x="560" y="772" width="780" height="130" rx="8" class="app" />
+  <text x="574" y="794" class="bt">Prepare the restore, then start the PC from the network</text>
+  <text x="574" y="817" class="t">Windows still starts there: FogBackup → Home → Restart and do it now</text>
+  <text x="574" y="838" class="t">Otherwise: cable plugged in, power on, F12 at the logo → the IPv4 entry</text>
+  <text x="574" y="859" class="s">The progress card follows it to the end; the PC restarts into Windows by itself.</text>
+</svg>

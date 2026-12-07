@@ -79,6 +79,8 @@ Details, partition detection and the image's `d1.fogx` file:
 FOS falls back to its own behaviour (a full "Everything" capture: slow, but
 nothing is lost).
 
+![What is backed up, and what a restore writes](img/partitions.svg)
+
 ### On the FOG server: FOG 1.6.1, unchanged
 
 A Debian 13 virtual machine (Hyper-V on an always-on Windows PC, or a NAS
@@ -109,6 +111,10 @@ differs).
 | `fogx-events` | every 15 s (systemd timer) | writes the last task events (start, end, failure, durations) to `/fogx-status/events.json`, for notifications |
 | `fog.postinit` + `fogx.sh` | at every task, inside FOS | the extension described above, copied to the storage |
 | `/fogbackup/` (web folder) | static files | `FogBackup.exe`, `version.json` (version, SHA-256), `Get-FogBackup.bat`; published by `fogbackup/tools/publish-vm.sh` |
+
+How a PC reaches FOG over the network, and where the proxy DHCP fits in:
+
+![Network boot sequence](img/network-boot.svg)
 
 ### Image storage
 
@@ -153,7 +159,9 @@ One-shot arguments are set **after** the task is queued and removed by
 
 ## One backup, step by step
 
-The numbers match the diagram.
+![What happens after each click](img/timeline.svg)
+
+The numbers match the overall diagram.
 
 1. **FogBackup prepares FOG.** It finds the PC in FOG by its MAC address
    (or registers it), creates the image `<pc>-os-<date>`, writes `fogx=os`
@@ -180,6 +188,8 @@ A backup takes 3 to 5 minutes for a Windows of about 13 GB compressed.
 
 ## Restores
 
+![Which restore: decision in three questions](img/restore-choice.svg)
+
 | Case | Started from | What happens on the disk |
 | --- | --- | --- |
 | Same PC, same disk (Windows damaged, failed update) | FogBackup on the PC → **Restore** | the partition table is kept; EFI, MSR, Recovery and C: are written; D: is not touched |
@@ -203,7 +213,11 @@ enrolment password, restarts the PC from the network, and the user confirms
 the key on the blue MOK screen. FogBackup then records `sbenrollvia=mok` on
 the host. The firmware's own Secure Boot keys are never modified.
 
+![Secure Boot: the screens of the key enrolment](img/secure-boot.svg)
+
 ## Security model
+
+![FogBackup's access key: role, user, token, paste per PC](img/access-key.svg)
 
 - **Least privilege.** FogBackup uses an API-only service account whose role
   allows host, image and task operations and nothing else (no users, no

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="720" viewBox="0 0 1400 720" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#eef0f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#c3c9d1" stroke-width="3"/>
+    </pattern>
+    <style>
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .zt { font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .native { fill: #eef0f3; stroke: #9aa3ae; stroke-width: 1.2; }
+      .fogx { fill: #e0ecff; stroke: #3b6fd8; stroke-width: 1.4; }
+      .app { fill: #dcf5e3; stroke: #2f9e5b; stroke-width: 1.4; }
+      .hw { fill: #fff7e0; stroke: #c99a2e; stroke-width: 1.2; }
+      .warn { fill: #fdecec; stroke: #d14343; stroke-width: 1.4; }
+      .white { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.2; }
+      .empty { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 3; }
+      .bt { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .t { fill: #1e293b; font-size: 13px; }
+      .s { fill: #475569; font-size: 12px; }
+      .xs { fill: #475569; font-size: 11px; }
+      .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+      .line { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .plain { stroke: #334155; stroke-width: 1.6; fill: none; }
+      .thin { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+      .num { fill: #0f172a; }
+      .numt { fill: #ffffff; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1400" height="720" fill="#ffffff"/>
+  <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">Network boot: how a PC reaches FOG</text>
+  <text x="30" y="56" class="s">Time flows downwards. The LAN keeps its own DHCP server; the FOG VM only tells PXE clients which file to boot.</text>
+  <rect x="35" y="74" width="230" height="58" rx="8" class="hw" />
+  <text x="150" y="98" class="bt" text-anchor="middle">This PC</text>
+  <text x="150" y="117" class="s" text-anchor="middle">firmware → iPXE → FOS</text>
+  <path d="M150,132 L150,660" class="thin"/>
+  <rect x="325" y="74" width="230" height="58" rx="8" class="native" />
+  <text x="440" y="98" class="bt" text-anchor="middle">DHCP server of the LAN</text>
+  <text x="440" y="117" class="s" text-anchor="middle">box, router or NAS</text>
+  <path d="M440,132 L440,660" class="thin"/>
+  <rect x="605" y="74" width="230" height="58" rx="8" class="fogx" />
+  <text x="720" y="98" class="bt" text-anchor="middle">Proxy DHCP</text>
+  <text x="720" y="117" class="s" text-anchor="middle">dnsmasq on the FOG VM (fogx)</text>
+  <path d="M720,132 L720,660" class="thin"/>
+  <rect x="875" y="74" width="230" height="58" rx="8" class="native" />
+  <text x="990" y="98" class="bt" text-anchor="middle">FOG: TFTP and web</text>
+  <text x="990" y="117" class="s" text-anchor="middle">boot files, iPXE menu, API</text>
+  <path d="M990,132 L990,660" class="thin"/>
+  <rect x="1135" y="74" width="230" height="58" rx="8" class="native" />
+  <text x="1250" y="98" class="bt" text-anchor="middle">Image storage</text>
+  <text x="1250" y="117" class="s" text-anchor="middle">FOG disk or NAS (NFS)</text>
+  <path d="M1250,132 L1250,660" class="thin"/>
+  <rect x="142" y="160" width="16" height="190" rx="3" class="hw" />
+  <text x="134" y="259.0" class="s" text-anchor="end">UEFI firmware</text>
+  <rect x="142" y="382" width="16" height="138" rx="3" class="fogx" />
+  <text x="134" y="455.0" class="s" text-anchor="end">iPXE</text>
+  <rect x="142" y="552" width="16" height="98" rx="3" class="app" />
+  <text x="134" y="605.0" class="s" text-anchor="end">FOS + fogx</text>
+  <path d="M158,180 L718,180" class="line"/>
+  <circle cx="172" cy="166" r="10" fill="#0f172a"/>
+  <text x="172" y="170" class="numt">1</text>
+  <text x="190" y="171" class="t halo">DHCP request of a PXE client (broadcast: everyone hears it)</text>
+  <circle cx="440" cy="180" r="4" fill="#334155"/>
+  <path d="M432,240 L152,240" class="line"/>
+  <circle cx="172" cy="226" r="10" fill="#0f172a"/>
+  <text x="172" y="230" class="numt">2</text>
+  <text x="190" y="231" class="t halo">an IP address, as for any device</text>
+  <path d="M712,300 L152,300" class="line"/>
+  <circle cx="172" cy="286" r="10" fill="#0f172a"/>
+  <text x="172" y="290" class="numt">3</text>
+  <text x="190" y="291" class="t halo">the boot file of this PC&#x27;s profile, no address</text>
+  <text x="190" y="316" class="xs halo">standard: snponly.efi · Secure Boot: Microsoft-signed shim + signed iPXE</text>
+  <path d="M158,400 L988,400" class="line"/>
+  <circle cx="172" cy="386" r="10" fill="#0f172a"/>
+  <text x="172" y="390" class="numt">4</text>
+  <text x="190" y="391" class="t halo">TFTP: download the boot file → iPXE starts</text>
+  <path d="M158,460 L988,460" class="line"/>
+  <circle cx="172" cy="446" r="10" fill="#0f172a"/>
+  <text x="172" y="450" class="numt">5</text>
+  <text x="190" y="451" class="t halo">HTTP: boot.php?mac=… → is a task queued for me?</text>
+  <path d="M982,510 L152,510" class="line"/>
+  <circle cx="172" cy="496" r="10" fill="#0f172a"/>
+  <text x="172" y="500" class="numt">6</text>
+  <text x="190" y="501" class="t halo">yes: FOS kernel and init (HTTP) · no task: the FOG menu</text>
+  <path d="M158,580 L1248,580" class="line"/>
+  <circle cx="172" cy="566" r="10" fill="#0f172a"/>
+  <text x="172" y="570" class="numt">7</text>
+  <text x="190" y="571" class="t halo">NFS: mount the images; fog.postinit loads fogx; copy the partitions</text>
+  <path d="M158,640 L988,640" class="line"/>
+  <circle cx="172" cy="626" r="10" fill="#0f172a"/>
+  <text x="172" y="630" class="numt">8</text>
+  <text x="190" y="631" class="t halo">progress reports, then &quot;task complete&quot; → the PC restarts into Windows</text>
+  <text x="30" y="698" class="s">What you must not do: enable the PXE options of the LAN&#x27;s DHCP server, or run a second DHCP server. Network boot works on the local network only.</text>
+</svg>

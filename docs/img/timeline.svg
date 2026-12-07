@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="500" viewBox="0 0 1400 500" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#eef0f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#c3c9d1" stroke-width="3"/>
+    </pattern>
+    <style>
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .zt { font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .native { fill: #eef0f3; stroke: #9aa3ae; stroke-width: 1.2; }
+      .fogx { fill: #e0ecff; stroke: #3b6fd8; stroke-width: 1.4; }
+      .app { fill: #dcf5e3; stroke: #2f9e5b; stroke-width: 1.4; }
+      .hw { fill: #fff7e0; stroke: #c99a2e; stroke-width: 1.2; }
+      .warn { fill: #fdecec; stroke: #d14343; stroke-width: 1.4; }
+      .white { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.2; }
+      .empty { fill: #ffffff; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 3; }
+      .bt { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .t { fill: #1e293b; font-size: 13px; }
+      .s { fill: #475569; font-size: 12px; }
+      .xs { fill: #475569; font-size: 11px; }
+      .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+      .line { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .plain { stroke: #334155; stroke-width: 1.6; fill: none; }
+      .thin { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+      .num { fill: #0f172a; }
+      .numt { fill: #ffffff; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1400" height="500" fill="#ffffff"/>
+  <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">What happens after each click</text>
+  <text x="30" y="56" class="s">Orange: your click. Up to the second click, only FOG has been prepared: Cancel leaves the PC exactly as it was.</text>
+  <text x="34" y="92" class="zt">Back up this PC</text>
+  <rect x="34" y="104" width="429" height="24" rx="5" class="app" />
+  <text x="248.5" y="121" class="s" text-anchor="middle">Cancel at any time: nothing changed on the PC</text>
+  <rect x="700" y="104" width="429" height="24" rx="5" class="hw" />
+  <text x="914.5" y="121" class="s" text-anchor="middle">Windows is shut down: do not switch the PC off</text>
+  <polygon points="34,138 227,138 241,193 227,248 34,248" class="hw" style="fill:#ffe6cc;stroke:#e07b00;stroke-width:1.6"/>
+  <text x="46" y="162" class="bt">Back up</text>
+  <text x="46" y="184" class="s">options, note</text>
+  <text x="46" y="201" class="s">then Back up</text>
+  <polygon points="256,138 449,138 463,193 449,248 256,248 270,193" class="fogx" />
+  <text x="278" y="162" class="bt">FOG prepared</text>
+  <text x="278" y="184" class="s">image and task created</text>
+  <text x="278" y="201" class="s">FogBackup waits</text>
+  <text x="278" y="218" class="s">no countdown</text>
+  <polygon points="478,138 671,138 685,193 671,248 478,248 492,193" class="hw" style="fill:#ffe6cc;stroke:#e07b00;stroke-width:1.6"/>
+  <text x="500" y="162" class="bt">Restart now</text>
+  <text x="500" y="184" class="s">fast startup, hibernation</text>
+  <text x="500" y="201" class="s">off; one network boot</text>
+  <text x="500" y="218" class="s">is scheduled</text>
+  <polygon points="700,138 893,138 907,193 893,248 700,248 714,193" class="fogx" />
+  <text x="722" y="162" class="bt">Network boot</text>
+  <text x="722" y="184" class="s">FOS loads, fogx</text>
+  <text x="722" y="201" class="s">picks the disk and</text>
+  <text x="722" y="218" class="s">the partitions</text>
+  <polygon points="922,138 1115,138 1129,193 1115,248 922,248 936,193" class="fogx" />
+  <text x="944" y="162" class="bt">Copy</text>
+  <text x="944" y="184" class="s">3 to 5 minutes</text>
+  <text x="944" y="201" class="s">live progress in</text>
+  <text x="944" y="218" class="s">FogBackup, any PC</text>
+  <polygon points="1144,138 1337,138 1351,193 1337,248 1144,248 1158,193" class="fogx" />
+  <text x="1166" y="162" class="bt">Back in Windows</text>
+  <text x="1166" y="184" class="s">by itself</text>
+  <text x="1166" y="201" class="s">&quot;Backup finished&quot;</text>
+  <text x="1166" y="218" class="s">notification</text>
+  <text x="34" y="300" class="zt">Restore this PC</text>
+  <rect x="34" y="312" width="429" height="24" rx="5" class="app" />
+  <text x="248.5" y="329" class="s" text-anchor="middle">Cancel at any time: nothing changed on the PC</text>
+  <rect x="700" y="312" width="429" height="24" rx="5" class="hw" />
+  <text x="914.5" y="329" class="s" text-anchor="middle">Windows is shut down: do not switch the PC off</text>
+  <polygon points="34,346 227,346 241,401 227,456 34,456" class="hw" style="fill:#ffe6cc;stroke:#e07b00;stroke-width:1.6"/>
+  <text x="46" y="370" class="bt">Restore</text>
+  <text x="46" y="392" class="s">backup (date),</text>
+  <text x="46" y="409" class="s">comparison,</text>
+  <text x="46" y="426" class="s">confirmation</text>
+  <polygon points="256,346 449,346 463,401 449,456 256,456 270,401" class="fogx" />
+  <text x="278" y="370" class="bt">FOG prepared</text>
+  <text x="278" y="392" class="s">red banner names</text>
+  <text x="278" y="409" class="s">the date and what</text>
+  <text x="278" y="426" class="s">will be replaced</text>
+  <polygon points="478,346 671,346 685,401 671,456 478,456 492,401" class="hw" style="fill:#ffe6cc;stroke:#e07b00;stroke-width:1.6"/>
+  <text x="500" y="370" class="bt">Restart and restore</text>
+  <text x="500" y="392" class="s">one network boot</text>
+  <text x="500" y="409" class="s">is scheduled</text>
+  <text x="500" y="426" class="s"></text>
+  <polygon points="700,346 893,346 907,401 893,456 700,456 714,401" class="fogx" />
+  <text x="722" y="370" class="bt">Network boot</text>
+  <text x="722" y="392" class="s">fogx checks the disk</text>
+  <text x="722" y="409" class="s">matches the backup,</text>
+  <text x="722" y="426" class="s">else stops, no write</text>
+  <polygon points="922,346 1115,346 1129,401 1115,456 922,456 936,401" class="fogx" />
+  <text x="944" y="370" class="bt">Write</text>
+  <text x="944" y="392" class="s">C: and boot</text>
+  <text x="944" y="409" class="s">partitions; D: is</text>
+  <text x="944" y="426" class="s">not touched</text>
+  <polygon points="1144,346 1337,346 1351,401 1337,456 1144,456 1158,401" class="fogx" />
+  <text x="1166" y="370" class="bt">Back in Windows</text>
+  <text x="1166" y="392" class="s">by itself</text>
+  <text x="1166" y="409" class="s">&quot;Restore finished&quot;</text>
+  <text x="1166" y="426" class="s">notification</text>
+</svg>

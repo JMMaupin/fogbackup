@@ -42,6 +42,8 @@ L'ensemble, pièce par pièce : [ARCHITECTURE.md](ARCHITECTURE.md).
 | `<pc>-win-<date>` | C: seule (« Include system partitions » décoché) | le même disque seulement |
 | `…-small` | copie réduite d'une sauvegarde `-os-`, faite sur le serveur | un disque plus petit |
 
+![Ce qui est sauvegardé, et ce qu'une restauration écrit](img/partitions.svg)
+
 Durées constatées sur un PC de bureau d'essai : sauvegarde 3 à 5 min,
 restauration 3 à 4 min (C: de 13 Go compressés), copie réduite 20 à 25 min
 sur le serveur. Avec une partition de données de 11 Go occupés (`-osdata-`) :
@@ -186,6 +188,8 @@ détail.
 
 ## Sauvegarder ce PC
 
+![Ce qui se passe après chaque clic](img/timeline.svg)
+
 ![Écran Back up : partitions système, partitions de données, note](screenshots/backup.png)
 
 1. **Back up now** (ou menu **Back up**).
@@ -241,6 +245,12 @@ Exemple de vérification, avec un fichier de 10 Go sur D: :
 | Dossier ajouté sur D: après la sauvegarde | repère pour la suite |
 | Restauration, case décochée | C: et Recovery seulement ; D: non transférée, le dossier est **resté** |
 | Restauration, case cochée (Restore another PC, depuis un autre PC) | C:, Recovery puis D: ; le dossier a **disparu**, le fichier de 10 Go est là |
+
+## Quelle restauration ?
+
+Trois questions suffisent ; les deux sections suivantes détaillent chaque branche.
+
+![Quelle restauration : trois questions](img/restore-choice.svg)
 
 ## Restaurer ce PC (Windows démarre encore)
 
@@ -367,6 +377,8 @@ L'accueil le signale : « Secure Boot is on: this PC must trust FOG once ».
 7. Rouvrir FogBackup : **Yes, it is done**. La ligne Secure Boot passe au
    vert.
 
+![Secure Boot : les écrans de l'enregistrement de la clé](img/secure-boot.svg)
+
 Écran manqué : **Start again…** sur l'accueil. Ensuite, sauvegardes et
 restaurations se font Secure Boot actif, sans rien de plus.
 
@@ -429,6 +441,11 @@ service de notifications choisi (téléphone, messagerie…). Rien à régler pa
 PC.
 
 ## Si quelque chose bloque
+
+Quand un PC n'atteint pas FOG, suivre son chemin : l'étape qui échoue dit
+où chercher (câble et firmware, DHCP, TFTP, tâche).
+
+![Démarrage réseau : comment un PC atteint FOG](img/network-boot.svg)
 
 | Symptôme | Que faire |
 | --- | --- |
