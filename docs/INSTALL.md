@@ -12,6 +12,18 @@ Points marked **(to be checked)** come from general knowledge or from the
 reference installation's notes, but have not been verified step by step for
 this procedure. Please report what you find.
 
+## In short
+
+| # | Where | What | Section |
+| --- | --- | --- | --- |
+| 1 | hypervisor | a Debian 13 VM with a static address, and the image storage (a large disk, or a NAS share) | [3](#3-variant-a-hyper-v-on-windows-11-pro-images-on-a-local-disk), [4](#4-variant-b-a-nas-as-storage-node-nfs) |
+| 2 | VM | FOG 1.6.1 with its official installer, then a few FOG settings | [5](#5-install-fog-161) |
+| 3 | VM | copy this repository, fill in `site.conf`, run `install.sh` | [6](#6-install-fogx-installsh) |
+| 4 | LAN | network boot through the VM's proxy DHCP; one test PC reaches the FOG menu | [7](#7-network-boot-pxe) |
+| 5 | FOG web interface | the `FogBackup` role, the API-only account and its access key | [9.1](#91-fog-account-for-fogbackup) |
+| 6 | development PC | build FogBackup and publish it on the VM (`publish-vm.sh`) | [9.3](#93-publish-fogbackup-on-the-fog-server) |
+| 7 | each PC | `Get-FogBackup.bat`, paste the key, back up | [9.4](#94-on-the-pcs), [GUIDE.md](GUIDE.md) |
+
 ## Contents
 
 1. [Overview](#1-overview)
@@ -365,12 +377,57 @@ On the Debian 13 server, as root.
 
 ## 6. Install fogx (`install.sh`)
 
-Copy the repository to the FOG server (for example with `git clone` or
-`scp`), create `site.conf` from `site.conf.example` at its root, then run
-`install.sh` as root from that copy:
+### 6.1 Copy the repository to the FOG server
+
+Any folder will do; `~/fogx` below, in the home folder of the
+administration account (here `fogadmin`). Two ways:
+
+- **From the Git hosting**, on the FOG server:
+
+  ```sh
+  sudo apt install -y git
+  git clone <repository URL> ~/fogx
+  ```
+
+- **From a Windows PC that has the repository** (Git Bash, SSH access to
+  the server), without installing git on the server: `git archive` sends
+  exactly the committed files, nothing private (`site.conf`, `*.cer`,
+  builds) can leave by mistake:
+
+  ```sh
+  cd /path/to/the/repository
+  git archive --format=tar HEAD | ssh fogadmin@192.0.2.10 'mkdir -p ~/fogx && tar -x -C ~/fogx'
+  ```
+
+### 6.2 Fill in `site.conf`
+
+On the server:
 
 ```sh
-cp site.conf.example site.conf      # then edit it
+cd ~/fogx
+cp site.conf.example site.conf
+nano site.conf
+```
+
+`install.sh` uses only the **network** and **image storage** values:
+
+| Value | Example | Meaning |
+| --- | --- | --- |
+| `FOG_SERVER_IP` | `192.0.2.10` | static address of this server; must be one of its addresses |
+| `LAN_NETMASK` | `255.255.255.0` | netmask of the LAN, for the proxy DHCP |
+| `STORAGE` | `local` or `nfs` | images on a disk of the server, or on a NAS share |
+| `IMAGES_DIR` | `/images` | where FOG's images are, seen from the server |
+| `NFS_EXPORT` | `192.0.2.20:/volume/fog` | `nfs` only: the NAS export |
+
+The other values (`FOG_SSH…`, `FOG_ROOT_CA`, `NOTIFY_URL`) are read on the
+development PC by `publish-vm.sh` and by the notification relay. Keep the
+same `site.conf` in both places (copy it with `scp`): it is never
+committed.
+
+### 6.3 Run `install.sh`
+
+```sh
+cd ~/fogx
 sudo ./fos-extension/server/install.sh ./site.conf
 ```
 
@@ -408,6 +465,24 @@ start when the loader ran; if it did not (files missing, NFS mount failed),
 FOS does its own "Everything" capture, data partitions included: slow, but
 nothing is destroyed. Details of each component:
 [fos-extension/README.md](../fos-extension/README.md).
+
+### 6.4 Check
+
+```sh
+systemctl is-active dnsmasq fogx-pxe-sync.timer fogx-events.timer   # active ×3
+ls /images/dev/postinitscripts/     # IMAGES_DIR: fog.postinit, fogx.sh (STORAGE=nfs: mount the share first)
+curl -sk https://192.0.2.10/fogx-status/pxe.json                    # JSON, written every 10 s
+```
+
+Then start one PC from the network (F12 → IPv4): it must show the FOG menu
+([section 7](#7-network-boot-pxe)).
+
+### 6.5 Update fogx later
+
+Bring the new version the same way (`git pull` in `~/fogx`, or the
+`git archive` command again: it overwrites the files and keeps
+`site.conf`), then run `install.sh` again. It shows each file as
+`installed` or `unchanged` and restarts only what changed.
 
 ## 7. Network boot (PXE)
 
