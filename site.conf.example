@@ -10,6 +10,19 @@ FOG_SERVER_IP=192.0.2.10
 # LAN netmask, used by the proxy DHCP (dnsmasq) that serves the network boot.
 LAN_NETMASK=255.255.255.0
 
+# ---------------------------------------------------------------- network boot
+# Which PCs the proxy DHCP of this server answers:
+#   tasks  only the PCs with a FOG task waiting or running here (or enrolling
+#          this server's Secure Boot key). Several FOG servers can share the
+#          LAN: each one answers its own PCs. A PC without a task that boots on
+#          the network gets no answer.
+#   all    every PC that boots on the network (FOG menu for all): one FOG
+#          server on the LAN only.
+PXE_FILTER=tasks
+# Hours after which a task still waiting no longer makes this server answer
+# its PC (the task is kept and reported to FogBackup as stale).
+PXE_TASK_TTL=24
+
 # ---------------------------------------------------------------- SSH from the development PC
 # Account on the FOG server used by fogbackup/tools/publish-vm.sh (needs sudo).
 FOG_SSH=fogadmin@192.0.2.10

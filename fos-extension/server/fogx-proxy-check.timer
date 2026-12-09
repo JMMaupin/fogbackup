@@ -1,0 +1,11 @@
+# Servers that answer network boot on the LAN: check every hour
+# (see /usr/local/sbin/fogx-proxy-check)
+[Unit]
+Description=fogx: servers that answer network boot on the LAN
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

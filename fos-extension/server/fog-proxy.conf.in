@@ -11,6 +11,14 @@
 # editing the installed copy.
 port=0
 log-dhcp
+
+# Which PCs are answered (PXE_FILTER in site.conf):
+#   tasks  only the cards listed in /etc/fogx/pxe-hosts by fogx-pxe-sync: PCs
+#          with a FOG task waiting or running on this server, or enrolling its
+#          Secure Boot key. Several FOG servers can share the LAN, each one
+#          answering its own PCs. Ignored requests are logged (proxy-ignored).
+#   all    every PC (one FOG server on the LAN only).
+@PXE_FILTER_LINE@
 interface=@LAN_INTERFACE@
 bind-interfaces
 dhcp-no-override
@@ -20,8 +28,9 @@ dhcp-vendorclass=UEFI32,PXEClient:Arch:00006
 dhcp-vendorclass=UEFI,PXEClient:Arch:00007
 dhcp-vendorclass=UEFI64,PXEClient:Arch:00009
 
-# Boot profiles per PC: MAC → tags list written by fogx-pxe-sync from the FOG
-# host argument fogx_pxe=<profile>.
+# PCs answered, and their boot profile: MAC → tags list written by
+# fogx-pxe-sync (a listed MAC gets the tag "known"; its profile comes from the
+# FOG host argument fogx_pxe=<profile>).
 # A PC with a profile carries fogx_custom and the tag of its profile:
 #   fogx_sb       secureboot       signed chain (shim + signed iPXE), Secure Boot
 #   fogx_sbipxe   secureboot-ipxe  same, with iPXE's own network drivers

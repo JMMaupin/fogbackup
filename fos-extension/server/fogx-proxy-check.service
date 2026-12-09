@@ -1,0 +1,10 @@
+[Unit]
+Description=fogx: servers that answer network boot on the LAN (proxies.json)
+After=network-online.target dnsmasq.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fogx-proxy-check
+# Exit code 2 (another server answers unknown PCs) is a finding, not a failure
+SuccessExitStatus=2

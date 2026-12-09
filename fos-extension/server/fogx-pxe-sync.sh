@@ -1,80 +1,162 @@
 #!/bin/sh
-# fogx-pxe-sync: network boot file chosen PC by PC.
+# fogx-pxe-sync: which PCs the proxy DHCP answers, and with which boot file.
 #
 # The proxy DHCP of the FOG server (dnsmasq, /etc/dnsmasq.d/fog-proxy.conf)
-# sends each PC the first program to boot. By default snponly.efi (not
-# signed); a PC can have a profile, set in the kernel arguments of its FOG
-# host (FogBackup does it from its analysis of the PC):
+# reads /etc/fogx/pxe-hosts: one line per network card (MAC). A listed card is
+# "known" to dnsmasq. With the filter on (PXE_FILTER=tasks in site.conf, line
+# dhcp-ignore=tag:!known in fog-proxy.conf), dnsmasq answers known cards only:
+# several FOG servers can then share one LAN, each one answering the PCs that
+# have something to do with it and staying silent for the others.
+#
+# A PC (every MAC that FOG knows for its host) is listed when:
+#   - it has a FOG task waiting or running (states 1, 2, 3, any type). A task
+#     still waiting after PXE_TASK_TTL hours (fogx.conf, default 24) is left
+#     out (not cancelled) and reported as stale: a forgotten task must not make
+#     this server answer a PC that now works with another server;
+#   - or it is on its way to trust this server's Secure Boot key (FogBackup
+#     "Trust FOG": profile secureboot*, FOG enrolment state neither mok, db nor
+#     trusted): it has to reach the FOG menu without a task;
+#   - or, filter off (PXE_FILTER=all), it has a boot profile.
+#
+# The boot profile of a PC, in the kernel arguments of its FOG host (FogBackup
+# sets it from its analysis of the PC), picks the first program it loads:
 #
 #   fogx_pxe=secureboot        secureboot/snponly-shimx64.efi  signed chain (Secure Boot)
 #   fogx_pxe=secureboot-ipxe   secureboot/ipxe-shimx64.efi     same, iPXE's network drivers
 #   fogx_pxe=ipxe-1.5.9        old-1.5.9/snponly.efi           older iPXE (ASUS X201EP)
 #
-# This script, run every 10 s (fogx-pxe-sync.timer), writes the list
-# MAC → tags to /etc/fogx/pxe-hosts (dhcp-hostsfile format) and has dnsmasq
-# read it again (SIGHUP, no interruption) when it changes. It also publishes
-# the state to /var/www/html/fogx-status/pxe.json, which FogBackup reads
-# before restarting a PC on the network.
+# Without a profile: the default boot file of its firmware (fog-proxy.conf).
+#
+# Run every 10 s (fogx-pxe-sync.timer). When the list changes, dnsmasq reads it
+# again (SIGHUP, no interruption). Published for FogBackup:
+#   /var/www/html/fogx-status/pxe.json      filter, listed PCs and why, stale tasks
+#   /var/www/html/fogx-status/unknown.json  PCs whose network boot was ignored
+#                                           in the last 15 minutes
 # Log: /var/log/fogx-pxe-sync.log (changes only).
 
 set -eu
+CONF=/etc/fogx/fogx.conf
+PROXY_CONF=/etc/dnsmasq.d/fog-proxy.conf
 HOSTS=/etc/fogx/pxe-hosts
 STATUS_DIR=/var/www/html/fogx-status
-STATUS=$STATUS_DIR/pxe.json
 LOG=/var/log/fogx-pxe-sync.log
+UNKNOWN_MINUTES=15
+# Network card of the probe sent by fogx-proxy-check: never reported as a PC
+PROBE_MAC_PREFIX=02:66:6f:67:78:
 mkdir -p /etc/fogx "$STATUS_DIR"
 
-# profile → dnsmasq tag (empty: unknown profile, ignored)
-tag_of() {
-    case $1 in
-        secureboot) echo fogx_sb ;;
-        secureboot-ipxe) echo fogx_sbipxe ;;
-        ipxe-1.5.9) echo fogx_ipxe159 ;;
-        *) echo "" ;;
-    esac
-}
+# PXE_TASK_TTL from fogx.conf (read, not sourced: the file is bash syntax)
+PXE_TASK_TTL=$(sed -n 's/^PXE_TASK_TTL=//p' "$CONF" 2>/dev/null | tail -n 1)
+case $PXE_TASK_TTL in ''|*[!0-9]*) PXE_TASK_TTL=24 ;; esac
+# The filter in service is the one in the dnsmasq configuration itself
+if grep -q '^dhcp-ignore=tag:!known' "$PROXY_CONF" 2>/dev/null; then
+    FILTER=tasks
+else
+    FILTER=all
+fi
 
-rows=$(mysql -N -B fog -e "
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# One row per MAC of every host: mac, host, profile, Secure Boot enrolment
+# state, task that lists it (0: none), stale task (0: none)
+mysql -N -B fog -e "
     SELECT LOWER(m.hmMAC), h.hostName,
-           SUBSTRING_INDEX(SUBSTRING_INDEX(CONCAT(' ', h.hostKernelArgs, ' '), ' fogx_pxe=', -1), ' ', 1)
+           IF(CONCAT(' ', h.hostKernelArgs, ' ') LIKE '% fogx_pxe=%',
+              SUBSTRING_INDEX(SUBSTRING_INDEX(CONCAT(' ', h.hostKernelArgs, ' '), ' fogx_pxe=', -1), ' ', 1),
+              ''),
+           IFNULL(h.hostSbEnrollVia, ''),
+           IFNULL((SELECT MIN(t.taskID) FROM tasks t
+                   WHERE t.taskHostID = h.hostID
+                     AND (t.taskStateID IN (2, 3)
+                          OR (t.taskStateID = 1
+                              AND t.taskCreateTime >= NOW() - INTERVAL $PXE_TASK_TTL HOUR))), 0),
+           IFNULL((SELECT MIN(t.taskID) FROM tasks t
+                   WHERE t.taskHostID = h.hostID AND t.taskStateID = 1
+                     AND t.taskCreateTime < NOW() - INTERVAL $PXE_TASK_TTL HOUR), 0)
     FROM hosts h JOIN hostMAC m ON m.hmHostID = h.hostID
-    WHERE CONCAT(' ', h.hostKernelArgs, ' ') LIKE '% fogx_pxe=%'
-    ORDER BY h.hostName, m.hmMAC")
+    ORDER BY h.hostName, m.hmMAC" >"$tmp/rows"
 
-tmp=$(mktemp)
-json_hosts=""
-echo "# Generated by fogx-pxe-sync, do not edit: profiles are set in FOG (fogx_pxe=)" >"$tmp"
-if [ -n "$rows" ]; then
-    printf '%s\n' "$rows" | while IFS="$(printf '\t')" read -r mac name profile; do
-        tag=$(tag_of "$profile")
-        if [ -n "$tag" ]; then
-            echo "$mac,set:fogx_custom,set:$tag" >>"$tmp"
-        else
-            echo "# $mac ($name): unknown profile \"$profile\", ignored" >>"$tmp"
-        fi
-    done
-    json_hosts=$(printf '%s\n' "$rows" | awk -F'\t' '
-        { printf "%s{\"mac\":\"%s\",\"host\":\"%s\",\"profile\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3 }')
-fi
+# List for dnsmasq ($tmp/hosts) and JSON fragments ($tmp/json, $tmp/stale)
+awk -F'\t' -v filter="$FILTER" -v out="$tmp" '
+    function tag_of(p) {
+        if (p == "secureboot") return "fogx_sb"
+        if (p == "secureboot-ipxe") return "fogx_sbipxe"
+        if (p == "ipxe-1.5.9") return "fogx_ipxe159"
+        return ""
+    }
+    function js(s) { gsub(/["\\]/, "", s); return s }
+    BEGIN {
+        print "# Generated by fogx-pxe-sync, do not edit. Filter: " filter > (out "/hosts")
+        printf "" > (out "/json"); printf "" > (out "/stale")
+    }
+    NF >= 6 {
+        mac = $1; name = $2; profile = $3; via = $4; task = $5 + 0; stale = $6 + 0
+        if (stale > 0 && !(name in staled)) {
+            staled[name] = 1
+            printf "%s{\"host\":\"%s\",\"task\":%d}", (ns++ ? "," : ""), js(name), stale > (out "/stale")
+        }
+        reason = ""
+        if (task > 0) reason = "task " task
+        else if (profile ~ /^secureboot/ && via != "mok" && via != "db" && via != "trusted") reason = "secure-boot-enrolment"
+        else if (filter == "all" && profile != "") reason = "profile"
+        if (reason == "") next
+        tag = tag_of(profile)
+        if (profile != "" && tag == "")
+            print "# " mac " (" name "): unknown profile \"" profile "\", default boot file" > (out "/hosts")
+        print mac (tag != "" ? ",set:fogx_custom,set:" tag : "") > (out "/hosts")
+        printf "%s{\"mac\":\"%s\",\"host\":\"%s\",\"profile\":\"%s\",\"reason\":\"%s\"}", \
+            (nh++ ? "," : ""), js(mac), js(name), js(profile), reason > (out "/json")
+    }' "$tmp/rows"
 
-changed=0
-if ! cmp -s "$tmp" "$HOSTS"; then
-    install -m 644 "$tmp" "$HOSTS"
-    changed=1
-fi
-rm -f "$tmp"
-
-if [ $changed -eq 1 ]; then
+if ! cmp -s "$tmp/hosts" "$HOSTS"; then
+    install -m 644 "$tmp/hosts" "$HOSTS"
     if systemctl reload dnsmasq; then
-        echo "$(date '+%F %T') list reloaded: $(grep -vc '^#' "$HOSTS") address(es) with a profile" >>"$LOG"
+        echo "$(date '+%F %T') list reloaded: $(grep -vc '^#' "$HOSTS") address(es), filter $FILTER" >>"$LOG"
     else
         echo "$(date '+%F %T') FAILED to reload dnsmasq" >>"$LOG"
     fi
 fi
 
-# published state (time of the last synchronization: FogBackup waits until it
-# is later than its change of profile)
-stmp="$STATUS.tmp.$$"
-printf '{"updated":"%s","hosts":[%s]}\n' "$(date -Iseconds)" "$json_hosts" >"$stmp"
-chmod 644 "$stmp"
-mv -f "$stmp" "$STATUS"
+# Published state. updated: time of this synchronization (FogBackup waits
+# until a PC it has just changed is listed)
+publish() {   # publish <file> <content>
+    printf '%s\n' "$2" >"$1.tmp.$$"
+    chmod 644 "$1.tmp.$$"
+    mv -f "$1.tmp.$$" "$1"
+}
+now=$(date -Iseconds)
+publish "$STATUS_DIR/pxe.json" \
+    "{\"updated\":\"$now\",\"filter\":\"$FILTER\",\"task_ttl_hours\":$PXE_TASK_TTL,\"hosts\":[$(cat "$tmp/json")],\"stale_tasks\":[$(cat "$tmp/stale")]}"
+
+# PCs whose network boot was ignored lately (filter on): what dnsmasq logged
+# ("<xid> vendor class: PXEClient:Arch:<n>…", then "<xid> PXE(<if>) <mac>
+# proxy-ignored"). A MAC known to FOG carries its host name: that PC exists
+# here but has no task.
+cut -f1,2 "$tmp/rows" >"$tmp/macs"
+journalctl -u dnsmasq --since "-$UNKNOWN_MINUTES min" -o short-iso --no-pager -q 2>/dev/null |
+awk -v macs="$tmp/macs" -v probe="$PROBE_MAC_PREFIX" '
+    BEGIN { while ((getline line < macs) > 0) { split(line, f, "\t"); host[f[1]] = f[2] } }
+    $5 == "vendor" && $6 == "class:" {
+        firmware[$4] = ($7 ~ /Arch:00000/) ? "bios" : ($7 ~ /Arch:00006/) ? "uefi32" : ($7 ~ /Arch:0000[79]/) ? "uefi64" : "other"
+        next
+    }
+    # second request of the same boot, made by iPXE itself (no architecture)
+    $5 == "user" && $6 == "class:" && $7 == "iPXE" { if (firmware[$4] == "other") firmware[$4] = "ipxe"; next }
+    $5 ~ /^PXE\(/ && $7 == "proxy-ignored" {
+        mac = tolower($6)
+        if (index(mac, probe) == 1) next
+        if (!(mac in seen)) order[++n] = mac
+        seen[mac]++; last[mac] = $1
+        # the firmware of the PC wins over a later request of iPXE
+        if (fw[mac] == "" || fw[mac] == "ipxe" || fw[mac] == "other") fw[mac] = firmware[$4]
+    }
+    END {
+        for (i = 1; i <= n; i++) {
+            m = order[i]
+            printf "%s{\"mac\":\"%s\",\"last_seen\":\"%s\",\"attempts\":%d,\"firmware\":\"%s\",\"host\":\"%s\"}", \
+                (i > 1 ? "," : ""), m, last[m], seen[m], fw[m], host[m]
+        }
+    }' >"$tmp/unknown" || :
+publish "$STATUS_DIR/unknown.json" \
+    "{\"updated\":\"$now\",\"filter\":\"$FILTER\",\"window_minutes\":$UNKNOWN_MINUTES,\"pcs\":[$(cat "$tmp/unknown")]}"

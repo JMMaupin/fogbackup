@@ -12,6 +12,7 @@
 #   /usr/local/sbin/fogx-pxe-sync         fogx-pxe-sync.sh, fogx-pxe-sync.timer (10 s)
 #   /usr/local/sbin/fogx-events           fogx-events.py, fogx-events.timer (15 s)
 #   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, /etc/cron.d/fogx-clear-wipe
+#   /usr/local/sbin/fogx-proxy-check      fogx-proxy-check.py, fogx-proxy-check.timer (1 h)
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
 #   /etc/fogx/pxe-hosts                   created empty, then kept by fogx-pxe-sync
@@ -84,7 +85,7 @@ done
 say "Reading $SITE_CONF"
 # Only the values used on the FOG server are kept; values already in the
 # environment must not stand in for missing lines of site.conf.
-unset FOG_SERVER_IP LAN_NETMASK STORAGE IMAGES_DIR NFS_EXPORT
+unset FOG_SERVER_IP LAN_NETMASK STORAGE IMAGES_DIR NFS_EXPORT PXE_FILTER PXE_TASK_TTL
 set +u
 # shellcheck source=/dev/null
 . "$SITE_CONF"
@@ -94,6 +95,9 @@ LAN_NETMASK=${LAN_NETMASK:-}
 STORAGE=${STORAGE:-}
 IMAGES_DIR=${IMAGES_DIR:-}
 NFS_EXPORT=${NFS_EXPORT:-}
+# Optional: the filter is on unless site.conf says otherwise
+PXE_FILTER=${PXE_FILTER:-tasks}
+PXE_TASK_TTL=${PXE_TASK_TTL:-24}
 
 missing=()
 [[ -n $FOG_SERVER_IP ]] || missing+=(FOG_SERVER_IP)
@@ -116,6 +120,13 @@ IMAGES_DIR=${IMAGES_DIR%/}
 if [[ $STORAGE == nfs ]]; then
     [[ $NFS_EXPORT =~ ^[^:[:space:]]+:/[^[:space:]]*$ ]] || die "NFS_EXPORT=$NFS_EXPORT: expected address:/path"
 fi
+case $PXE_FILTER in
+    tasks) PXE_FILTER_LINE='dhcp-ignore=tag:!known' ;;
+    all) PXE_FILTER_LINE='# PXE_FILTER=all: no filter, every PC is answered' ;;
+    *) die "PXE_FILTER=$PXE_FILTER: expected tasks or all" ;;
+esac
+[[ $PXE_TASK_TTL =~ ^[0-9]+$ ]] && (( PXE_TASK_TTL >= 1 && PXE_TASK_TTL <= 720 )) \
+    || die "PXE_TASK_TTL=$PXE_TASK_TTL: expected a number of hours from 1 to 720"
 
 # The proxy DHCP listens on the interface that carries FOG_SERVER_IP.
 LAN_INTERFACE=$(ip -o -4 addr show | awk -v ip="$FOG_SERVER_IP" '{ split($4, a, "/"); if (a[1] == ip) { print $2; exit } }')
@@ -154,6 +165,11 @@ fi
 
 info "FOG server     $FOG_SERVER_IP on $LAN_INTERFACE, netmask $LAN_NETMASK"
 info "image storage  $STORAGE, $IMAGES_DIR${NFS_EXPORT:+ (NFS export $NFS_EXPORT)}"
+if [[ $PXE_FILTER == tasks ]]; then
+    info "network boot   PCs with a task on this server only (tasks waiting more than ${PXE_TASK_TTL} h left out)"
+else
+    info "network boot   every PC (PXE_FILTER=all: no other FOG server on this LAN)"
+fi
 
 TMP_DIR=$(mktemp -d)
 
@@ -170,6 +186,8 @@ chmod 755 "$CONF_DIR"
     printf 'STORAGE=%q\n' "$STORAGE"
     printf 'IMAGES_DIR=%q\n' "$IMAGES_DIR"
     printf 'NFS_EXPORT=%q\n' "$NFS_EXPORT"
+    printf 'PXE_FILTER=%q\n' "$PXE_FILTER"
+    printf 'PXE_TASK_TTL=%q\n' "$PXE_TASK_TTL"
 } >"$TMP_DIR/fogx.conf"
 install_file "$TMP_DIR/fogx.conf" "$CONF_DIR/fogx.conf" 644
 
@@ -179,6 +197,7 @@ install_file "$HERE/fogx-shrink.sh" "$SBIN/fogx-shrink" 755
 install_file "$HERE/fogx-pxe-sync.sh" "$SBIN/fogx-pxe-sync" 755
 install_file "$HERE/fogx-events.py" "$SBIN/fogx-events" 755
 install_file "$HERE/fogx-clear-wipe.sh" "$SBIN/fogx-clear-wipe" 755
+install_file "$HERE/fogx-proxy-check.py" "$SBIN/fogx-proxy-check" 755
 
 # ---------------------------------------------------------------- web status
 say "State files for FogBackup: $STATUS_DIR"
@@ -191,6 +210,7 @@ say "Proxy DHCP: $DNSMASQ_CONF"
 sed -e "s|@FOG_SERVER_IP@|$FOG_SERVER_IP|g" \
     -e "s|@LAN_NETMASK@|$LAN_NETMASK|g" \
     -e "s|@LAN_INTERFACE@|$LAN_INTERFACE|g" \
+    -e "s|@PXE_FILTER_LINE@|$PXE_FILTER_LINE|g" \
     "$HERE/fog-proxy.conf.in" >"$TMP_DIR/fog-proxy.conf"
 if grep -q '@[A-Z_]*@' "$TMP_DIR/fog-proxy.conf"; then
     die "fog-proxy.conf.in holds a marker that install.sh does not know: $(grep -o '@[A-Z_]*@' "$TMP_DIR/fog-proxy.conf" | sort -u | xargs)"
@@ -221,13 +241,34 @@ fi
 # ---------------------------------------------------------------- systemd units
 say "Timers: $UNIT_DIR"
 units_changed=0
-for u in fogx-pxe-sync.service fogx-pxe-sync.timer fogx-events.service fogx-events.timer; do
+for u in fogx-pxe-sync.service fogx-pxe-sync.timer fogx-events.service fogx-events.timer \
+         fogx-proxy-check.service fogx-proxy-check.timer; do
     install_file "$HERE/$u" "$UNIT_DIR/$u" 644
     [[ $FILE_CHANGED -eq 1 ]] && units_changed=1
 done
 [[ $units_changed -eq 1 ]] && systemctl daemon-reload
-systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer
-info "enabled    fogx-pxe-sync.timer, fogx-events.timer"
+systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer fogx-proxy-check.timer
+info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer"
+# List of answered PCs written at once (the filter may have just changed)
+if "$SBIN/fogx-pxe-sync"; then
+    info "synced     $CONF_DIR/pxe-hosts"
+else
+    warn "fogx-pxe-sync failed; its timer tries again every 10 s"
+fi
+
+# ---------------------------------------------------------------- other servers
+say "Network boot on this LAN (fogx-proxy-check)"
+sleep 2   # dnsmasq restarted above: let it listen again
+set +e
+check_out=$("$SBIN/fogx-proxy-check" 2>&1)
+check_rc=$?
+set -e
+while IFS= read -r line; do info "$line"; done <<<"$check_out"
+case $check_rc in
+    0) ;;
+    2) warn "another server answers network boot for unknown PCs: with several FOG servers on one LAN, every one must have PXE_FILTER=tasks (see $STATUS_DIR/proxies.json)" ;;
+    *) warn "the check could not run (see above); it runs again every hour" ;;
+esac
 
 # ---------------------------------------------------------------- cron
 say "Safeguard for single-use host arguments: $CRON_FILE"
