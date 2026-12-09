@@ -137,6 +137,11 @@ public sealed class Settings
     public List<ServerProfile> Servers { get; set; } = [];
     // Name of the server chosen for backups and restores
     public string? Selected { get; set; }
+    // Servers the exe was downloaded from and already added (Origin, 0.8.3):
+    // a profile removed afterwards is not created again
+    public List<string> Origins { get; set; } = [];
+    // No settings file on this PC (first start)
+    [JsonIgnore] public bool IsNew { get; private set; }
 
     // Old location, in plain text next to the exe: imported then deleted
     public const string PlainTokenFile = "fogbackup.token";
@@ -180,7 +185,7 @@ public sealed class Settings
                 return Parse(File.ReadAllText(FilePath));
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { }
-        return new Settings { Servers = [DefaultProfile()] };
+        return new Settings { Servers = [DefaultProfile()], IsNew = true };
     }
 
     // Settings from before 0.8.0 (a single server, fields at the root) become
@@ -208,6 +213,7 @@ public sealed class Settings
         if (Demo.On) return;   // demo mode: no settings file written
         EnsureFolder();
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+        IsNew = false;
     }
 
     // Folder created with restricted rights: administrators and SYSTEM only
@@ -229,7 +235,7 @@ public sealed class Settings
     }
 
     // Deep copy: the Settings screen works on a draft
-    public Settings Clone() => new() { Servers = Servers.Select(s => s.Clone()).ToList(), Selected = Selected };
+    public Settings Clone() => new() { Servers = Servers.Select(s => s.Clone()).ToList(), Selected = Selected, Origins = [.. Origins], IsNew = IsNew };
 
     // ------------------------------------------------------------ token
 

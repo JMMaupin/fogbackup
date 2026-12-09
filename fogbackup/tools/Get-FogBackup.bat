@@ -5,6 +5,8 @@ rem hash (version.json). Double-click, no administrator rights needed.
 rem Source: fogbackup/tools/Get-FogBackup.bat in the fogx repository. The
 rem server address is a marker there, replaced by tools/publish-vm.sh when it
 rem uploads this file to the FOG server: use the copy served by the server.
+rem The exe keeps a trace of that server (Zone.Identifier stream, like a
+rem browser download) and adds it to its settings (0.8.3).
 chcp 65001 >nul
 title FogBackup - download
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
@@ -25,6 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  $sha = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower();" ^
   "  if ($sha -ne $v.sha256) { Remove-Item $tmp; throw ('Hash differs from version.json (' + $sha + '): damaged file, nothing replaced.') }" ^
   "  Move-Item $tmp $dest -Force;" ^
+  "  Set-Content -Path $dest -Stream Zone.Identifier -Value ('[ZoneTransfer]', 'ZoneId=1', ('HostUrl=' + $base + '/FogBackup.exe'));" ^
   "  Write-Host ('OK: FogBackup ' + $v.version + ' put on the Desktop (' + $dest + '), hash checked.') -ForegroundColor Green" ^
   "} catch {" ^
   "  if (Test-Path $tmp) { Remove-Item $tmp -ErrorAction SilentlyContinue }" ^

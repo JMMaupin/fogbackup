@@ -27,6 +27,10 @@ die() { echo "publish-vm.sh: $*" >&2; exit 1; }
 # The address goes into URLs and into Get-FogBackup.bat (sed): an address or a
 # host name only
 [[ $FOG_SERVER_IP =~ ^[A-Za-z0-9.-]+$ ]] || die "FOG_SERVER_IP is not a valid address: $FOG_SERVER_IP"
+# Server name announced in version.json ("server"): FogBackup adds the server
+# it was downloaded from under this name (0.8.3)
+FOG_SERVER_NAME="${FOG_SERVER_NAME:-}"
+[[ $FOG_SERVER_NAME =~ [\'\"\] ]] && die "FOG_SERVER_NAME must not contain a quote nor a backslash"
 
 # "~/..." written in quotes in site.conf is not expanded by the shell
 key="${FOG_SSH_KEY/#\~/$HOME}"
@@ -99,15 +103,16 @@ got=\$(sudo sha256sum .FogBackup.exe.new | cut -d' ' -f1)
 [ \"\$got\" = '$sha' ] || { echo 'different hash on the FOG server, nothing replaced' >&2; sudo rm -f .FogBackup.exe.new; exit 1; }
 sudo chmod 644 .FogBackup.exe.new
 sudo mv .FogBackup.exe.new FogBackup.exe
-printf '{\"version\": \"%s\", \"sha256\": \"%s\", \"bytes\": %s, \"published\": \"%s\", \"commit\": \"%s\"}\n' '$version' '$sha' '$size' '$when' '$commit' | sudo tee version.json >/dev/null
+printf '{\"version\": \"%s\", \"sha256\": \"%s\", \"bytes\": %s, \"published\": \"%s\", \"commit\": \"%s\", \"server\": \"%s\"}\n' '$version' '$sha' '$size' '$when' '$commit' '$FOG_SERVER_NAME' | sudo tee version.json >/dev/null
 sudo chmod 644 version.json
 cat version.json"
 # Get-FogBackup.bat: downloads the exe to the Desktop (browsers block .exe
 # files). The repository's copy holds the @FOG_SERVER_IP@ marker, replaced here
-# by the server's address.
+# by the server's address. -b: keeps the CRLF line ends (Git Bash's sed drops
+# them otherwise, and cmd can no longer read the file).
 BAT="$APP_ROOT/tools/Get-FogBackup.bat"
 grep -q '@FOG_SERVER_IP@' "$BAT" || die "marker @FOG_SERVER_IP@ missing from $BAT"
-sed "s/@FOG_SERVER_IP@/$FOG_SERVER_IP/g" "$BAT" |
+sed -b "s/@FOG_SERVER_IP@/$FOG_SERVER_IP/g" "$BAT" |
     "${SSH[@]}" 'sudo tee /var/www/html/fogbackup/Get-FogBackup.bat >/dev/null && sudo chmod 644 /var/www/html/fogbackup/Get-FogBackup.bat'
 echo "online: http://$FOG_SERVER_IP/fogbackup/FogBackup.exe and Get-FogBackup.bat"
 mkdir -p "$APP_ROOT/publish"

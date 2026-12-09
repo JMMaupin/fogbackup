@@ -30,7 +30,17 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             Navigate("home");
+            // Server the exe comes from: added and selected at first start (0.8.3)
+            var adopted = SnapshotRequest == null ? await Origin.AdoptAsync(state.Settings) : null;
             await state.RefreshAsync();
+            if (adopted != null && !state.Server.HasToken)
+            {
+                MessageBox.Show(this,
+                    $"FogBackup was downloaded from the FOG server “{adopted}” ({ServerProfile.HostOf(state.Server.Url)}): "
+                    + "it is now set up and selected.\n\nEnter its access key in Settings to finish.",
+                    "FOG server added", MessageBoxButton.OK, MessageBoxImage.Information);
+                Navigate("settings");
+            }
             if (ScreenshotFolder != null)
             {
                 await DemoScreenshots.RunAsync(this, state, ScreenshotFolder);

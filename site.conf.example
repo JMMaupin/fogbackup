@@ -7,6 +7,9 @@
 # ---------------------------------------------------------------- network
 # FOG server (Debian VM) address on the LAN. PCs boot from it over the network.
 FOG_SERVER_IP=192.0.2.10
+# Optional: name of this server, shown by FogBackup on PCs that download it from
+# here ("Office", "Travel"...). Empty: its address. No quote nor backslash.
+FOG_SERVER_NAME=
 # LAN netmask, used by the proxy DHCP (dnsmasq) that serves the network boot.
 LAN_NETMASK=255.255.255.0
 
