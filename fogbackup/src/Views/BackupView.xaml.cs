@@ -94,6 +94,7 @@ public partial class BackupView : UserControl
         var dataBytes = data.Sum(p => (double)(p.Size - (p.FreeBytes ?? 0)));
         var bytes = used * 0.4 + (WithSystem ? sys.Sum(p => p.Size) * 0.5 : 0) + dataBytes * 0.7;
         SizeEstimate.Text = "~" + DiskBar.Gb((long)bytes);
+        SizeWhere.Text = $"on {state.Storage}";
         var minutes = Math.Max(4, (int)Math.Ceiling(2 + bytes / 4e9));
         TimeEstimate.Text = minutes >= 120 ? $"~{minutes / 60} h {minutes % 60:00}" : $"~{minutes} min";
         var host = state.Host?.Name ?? Operations.FogHostName(state.Pc!.ComputerName);

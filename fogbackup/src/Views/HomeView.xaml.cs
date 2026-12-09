@@ -61,7 +61,7 @@ public partial class HomeView : UserControl
             SetOutcome("#DFF6DD", "#0F5D0F", "");
             OutcomeTitle.Text = $"{(backup ? "Backup" : "Restore")} finished {When(t.Changed)}";
             OutcomeText.Text = backup
-                ? (image != null ? $"“{image.Name}” · {DiskBar.Gb(image.ServerBytes)} on the FOG server." : "The backup is on the FOG server.")
+                ? (image != null ? $"“{image.Name}” · {DiskBar.Gb(image.ServerBytes)} on {state.Storage}." : $"The backup is on {state.Storage}.")
                 : $"Windows and its boot partitions were put back{(image != null ? $" from “{image.Name}”" : "")}. Data partitions were not touched.";
         }
         else
@@ -191,7 +191,7 @@ public partial class HomeView : UserControl
         if (last != null)
         {
             LastTitle.Text = "Windows is backed up";
-            LastSub.Text = $"Last backup {When(last.Created)} · {DiskBar.Gb(last.ServerBytes)} on the FOG server · {real.Count} kept";
+            LastSub.Text = $"Last backup {When(last.Created)} · {DiskBar.Gb(last.ServerBytes)} on {state.Storage} · {real.Count} kept";
             SetIcon(ok: true);
         }
         else

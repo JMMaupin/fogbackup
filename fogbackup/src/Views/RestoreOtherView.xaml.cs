@@ -410,7 +410,7 @@ public partial class RestoreOtherView : UserControl
         var img = Image;
         ImageInfo.Text = img == null ? "No backup on the server."
             : (othersOnly ? "This PC has no backup of its own: backups of the other PCs are listed. " : "")
-              + $"{DiskBar.Gb(img.ServerBytes)} on the FOG server · " +
+              + $"{DiskBar.Gb(img.ServerBytes)} on {state.Storage} · " +
               (IsSmall(img) ? "reduced copy for a smaller disk"
                : Operations.HasData(img) ? $"Windows, system partitions and {Operations.DataSummary(img)}"
                : Operations.IsSystemImage(img) ? "Windows and system partitions" : "Windows partition only (same disk only)");

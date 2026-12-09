@@ -32,7 +32,7 @@ public partial class BackupsView : UserControl
             });
             return;
         }
-        Sub.Text = $"Kept on the FOG server · {state.Backups.Count} backups of this PC";
+        Sub.Text = $"Kept on {state.Storage} · {state.Backups.Count} backups of this PC";
         foreach (var b in state.Backups)
             Rows.Children.Add(Row(b));
     }

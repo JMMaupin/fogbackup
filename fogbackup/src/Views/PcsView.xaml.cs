@@ -125,7 +125,7 @@ public partial class PcsView : UserControl
     {
         var totalImages = pcs.Sum(p => p.Images.Count) + orphans.Count;
         var totalBytes = pcs.Sum(p => p.Images.Sum(i => i.ServerBytes)) + orphans.Sum(i => i.ServerBytes);
-        Sub.Text = $"{pcs.Count} PCs known to FOG · {totalImages} backups · {DiskBar.Gb(totalBytes)} on the FOG server · live";
+        Sub.Text = $"{pcs.Count} PCs known to FOG · {totalImages} backups · {DiskBar.Gb(totalBytes)} on {state.Storage} · live";
         Cards.Children.Clear();
         // PCs with a running operation first, then from the most recently active to the oldest
         foreach (var pc in pcs.OrderByDescending(p => active.Any(t => t.HostId == p.Host.Id))
@@ -299,7 +299,7 @@ public partial class PcsView : UserControl
         box.Children.Add(new TextBlock
         {
             FontSize = 13, FontWeight = FontWeights.SemiBold,
-            Text = images.Count == 0 ? "No backup on the FOG server"
+            Text = images.Count == 0 ? $"No backup on {state.Storage}"
                  : $"Backups ({images.Count}, {DiskBar.Gb(images.Sum(i => i.ServerBytes))})",
         });
         var wrap = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };

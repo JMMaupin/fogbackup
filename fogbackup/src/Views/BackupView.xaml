@@ -74,7 +74,7 @@
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,12">
                         <StackPanel Margin="0,0,24,0">
                             <TextBlock x:Name="SizeEstimate" FontSize="22" FontWeight="SemiBold" />
-                            <TextBlock FontSize="13" Opacity="0.75" Text="on the FOG server" />
+                            <TextBlock x:Name="SizeWhere" FontSize="13" Opacity="0.75" Text="on the FOG server" />
                         </StackPanel>
                         <StackPanel>
                             <TextBlock x:Name="TimeEstimate" FontSize="22" FontWeight="SemiBold" />

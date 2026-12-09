@@ -34,6 +34,9 @@ public sealed class AppState : IDisposable
 
     // Server chosen for backups and restores
     public ServerProfile Server => Settings.Current;
+    // Where the images are, for texts: "the FOG server" with a single server,
+    // otherwise the name of the selected server (0.8.2)
+    public string Storage => Settings.Servers.Count > 1 ? Server.DisplayName : "the FOG server";
 
     // State of each server from the settings (left bar), reloaded by RefreshAsync
     public IReadOnlyList<ServerState> Servers { get; private set; } = [];
