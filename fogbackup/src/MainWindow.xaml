@@ -63,8 +63,19 @@
             <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,10">
                 <!-- FOG server picker, when Settings hold more than one (0.8.0) -->
                 <TextBlock x:Name="PickerLabel" Text="FOG server" FontSize="12" Opacity="0.7" Margin="0,0,0,4" Visibility="Collapsed" />
-                <ComboBox x:Name="ServerPicker" DisplayMemberPath="Title" Margin="0,0,0,10" Visibility="Collapsed"
-                          AutomationProperties.Name="FOG server" SelectionChanged="ServerPicker_Changed" />
+                <!-- Name only, after a status dot: "name · status" did not fit in the column -->
+                <ComboBox x:Name="ServerPicker" Margin="0,0,0,10" Visibility="Collapsed"
+                          AutomationProperties.Name="FOG server" SelectionChanged="ServerPicker_Changed">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" ToolTip="{Binding Title}"
+                                        AutomationProperties.Name="{Binding Title}">
+                                <Ellipse Width="8" Height="8" Fill="{Binding Dot}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="ServerDot" Width="8" Height="8" Fill="Gray" Margin="0,0,10,0" VerticalAlignment="Center" />
                     <TextBlock x:Name="ServerText" Text="Connecting to FOG…" FontSize="13" />

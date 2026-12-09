@@ -133,13 +133,22 @@ public partial class MainWindow : Window
         var items = (state.Servers.Count == state.Settings.Servers.Count
                 ? state.Servers
                 : state.Settings.Servers.Select(p => new ServerState(p, ServerHealth.Checking)))
-            .Select(s => new PickerItem(s.Profile.DisplayName, $"{s.Profile.DisplayName} · {s.Label}")).ToList();
+            .Select(s => new PickerItem(s.Profile.DisplayName, $"{s.Profile.DisplayName} · {s.Label}", DotFor(s.Health))).ToList();
         ServerPicker.ItemsSource = items;
         ServerPicker.SelectedItem = items.FirstOrDefault(i => i.Name == state.Server.DisplayName);
         updatingPicker = false;
     }
 
-    sealed record PickerItem(string Name, string Title);
+    sealed record PickerItem(string Name, string Title, Brush Dot);
+
+    // Picker dot: green connected, grey checking, orange without a key, red otherwise
+    Brush DotFor(ServerHealth h) => h switch
+    {
+        ServerHealth.Connected => (Brush)FindResource("OkBrush"),
+        ServerHealth.Checking => Brushes.Gray,
+        ServerHealth.NoKey => (Brush)FindResource("WarnBrush"),
+        _ => (Brush)FindResource("FailBrush"),
+    };
 
     async void ServerPicker_Changed(object sender, SelectionChangedEventArgs e)
     {
