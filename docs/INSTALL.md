@@ -223,8 +223,8 @@ The images are on a NAS share; the NAS is declared as FOG's **master storage
 node**, and PCs read and write the images there directly over NFS. The FOG
 server (a VM on the NAS's hypervisor, on Hyper-V, or any Debian machine)
 stays small. This is how the reference installation runs, with a Synology NAS
-under DSM 7; the menu names below are DSM's. On **TrueNAS SCALE**, see
-[section 4.4](#44-on-truenas-scale-to-be-checked).
+under DSM 7; the menu names below are DSM's. On **TrueNAS**, see
+[section 4.4](#44-on-truenas-community-edition-scale).
 
 Why not mount the NAS share in the FOG server and re-export it: the Linux
 NFS server handles an export of an NFS mount point badly.
@@ -280,23 +280,38 @@ sftp fogproject@192.0.2.20         # then: ls /fog-images/dev
 
 On Synology, the NFS path is the share's full path on the volume
 (`/volumeN/<share>`), while SFTP shows the shares at its root
-(`/<share>`).
+(`/<share>`). On TrueNAS, both use the real path
+(`/mnt/<pool>/fog-images`).
+
+To check that the NAS maps every client to the FOG account, write a test
+file on the mounted share: `ls -ln` must show the FOG account's uid, not
+root's (0) or `nobody`.
 
 ### 4.3 FOG storage node
 
-After [installing FOG](#5-install-fog-161): FOG web interface → Storage Management → **Create New Storage Node**:
+After [installing FOG](#5-install-fog-161): FOG web interface → menu
+**Storage Nodes** → **Create New Storage Node**:
 
-- IP address: the **NAS's** address (not the FOG server's);
-- Image Path: the share's full NFS path, **with the trailing `/`**
-  (Synology: `/volumeN/<share>/`);
-- FTP Path: the share as SFTP sees it (Synology: `/<share>`); in FOG 1.6 it
-  is used as the SFTP path;
-- management user and password: the NAS's FOG account;
-- Is Master Node: yes; storage group: `default`.
+- Storage Node Name: for example the NAS's name; Storage Group: `default`;
+- Storage Node IP: the **NAS's** address (not the FOG server's);
+- **Storage Node Master**: ticked;
+- Network Interface: the FOG server's network interface (for example
+  `ens3`, see `ip -br link` on the server);
+- Storage Node Image Path: the share's full NFS path (Synology:
+  `/volumeN/<share>`). FOG stores it without a trailing `/`, whether you
+  type one or not;
+- Storage Node FTP Path: the share as SFTP sees it (Synology: `/<share>`);
+  in FOG 1.6 it is used as the SFTP path;
+- **Node Service Account** and its password: the NAS's FOG account. The
+  greyed `fog` shown in the empty field is only a hint, not a value: type
+  the account name;
+- **Create**. Leave the other fields as they are.
 
-FOG server's own node (`DefaultMember`): untick Master, set max clients to 0
-and disable it, so that the replication service does not copy the images
-back to the server.
+FOG server's own node (`DefaultMember`): FOG removes its Master flag by
+itself as soon as the NAS node is Master in the same group. Open it
+(Storage Nodes → List All Storage Nodes), set **Storage Node Max Clients**
+to 0, untick **Storage Node Enabled**, then **Update**: the replication
+service then never copies the images back to the server.
 
 Expected and harmless: the dashboard shows errors for the disk space and
 bandwidth of the NAS node (the NAS does not have FOG's `status/*.php` pages).
@@ -309,36 +324,63 @@ IMAGES_DIR=/mnt/fogx-images            # where the server scripts mount the shar
 NFS_EXPORT=192.0.2.20:/path/to/fog-images
 ```
 
-### 4.4 On TrueNAS SCALE (to be checked)
+### 4.4 On TrueNAS Community Edition (SCALE)
 
 The same variant B, with both the FOG VM and the images on one TrueNAS
-SCALE machine. Menu names come from the TrueNAS **25.10** documentation;
-this whole section has **not been tried end to end yet**. Report what
-differs on your version.
+machine. Checked end to end on **TrueNAS Community Edition 25.10.8**
+(formerly TrueNAS SCALE); menu names and labels below are that version's.
+Do it from a PC on the LAN, signed in to the TrueNAS web interface with a
+**Full Admin** account: with a more limited role (Sharing Admin, for
+example), the **Add** buttons of the steps below are locked.
 
 1. **Network bridge, first.** A VM attached directly to the NAS's network
    card usually cannot reach the NAS itself, so it could not mount the
    image share. A bridge also puts the VM on the LAN as a machine of its
-   own, which the proxy DHCP needs. Network → Interfaces → **Add**:
-   - Type **Bridge**, name `br0`, Bridge Members: the physical interface;
-   - move the NAS's address to `br0` (remove it from the physical
-     interface, put it on the bridge, same address);
-   - **Test Changes**, reconnect to the web interface, then **Save
+   own, which the proxy DHCP needs. System → **Network** → card
+   Interfaces → **Add**:
+   - Type **Bridge**. The proposed name (`br1`) can stay; `br0` below;
+   - Bridge Members: the physical interface;
+   - IP address: the NAS's address and netmask, as a **static address**
+     on the bridge. TrueNAS removes the address from the physical
+     interface by itself.
+   - **Save**. A **Set Gateway and DNS** window follows: the gateway is
+     required (the LAN's router), DNS as on the LAN. **Register**.
+   - **Test Changes** (the delay is adjustable, 60 s by default),
+     reconnect to the web interface at the same address, then **Save
      Changes**. TrueNAS undoes the change by itself if it is not confirmed
-     in time: do it from a PC on the LAN, not remotely.
+     in time.
+
+   The bridge has **its own MAC address**, different from the physical
+   card's. A NAS that took its address from DHCP gets another one on the
+   bridge (possibly one that belongs to another device): give the bridge
+   a static address, and take that address out of the DHCP range or
+   reserve it in the DHCP server.
 2. **Dataset for the images**: Datasets → the pool → **Add Dataset**, for
-   example `fog-images`, preset **Generic**. Its path is
+   example `fog-images`, preset **Generic** (the default). Its path is
    `/mnt/<pool>/fog-images`.
-3. **FOG account**: Credentials → Users → **Add**: `fogproject`, an
-   **alphanumeric password** (`$` and `/` break FOG), its own group, a real
-   shell (`bash`), and **SSH password login enabled** (FOG uses SFTP, which
-   runs over SSH).
+3. **FOG account**: Credentials → Users → **Add**:
+   - Username `fogproject`. **Do not name it `fog`**: that is the name of
+     FOG's own web administrator ([section 5](#5-install-fog-161)), and
+     two accounts with the same name and different passwords are easily
+     mixed up;
+   - an **alphanumeric password** (`$` and `/` break FOG);
+   - Allow Access: untick **SMB** (ticked by default), tick **SSH Access**
+     (it also ticks Shell Access), and tick **Allow SSH Login with Password
+     (not recommended)**: FOG uses SFTP, which runs over SSH with this
+     password;
+   - Shell: `bash`; Primary Group: the proposed **new `fogproject`
+     group**;
+   - **Home Directory**: required for SSH login (with `/var/empty`, the
+     form answers "Cannot be enabled without a valid home path and login
+     shell"). Choose for example `/mnt/<pool>/home` and tick **Create Home
+     Directory**.
 4. **Dataset permissions**: Datasets → `fog-images` → Permissions →
-   **Edit**: owner user and group `fogproject`, apply them, read/write/
-   execute for the owner and the group.
+   **Edit** (Unix Permissions Editor): User and Group `fogproject`, tick
+   **Apply User** and **Apply Group**, read/write/execute for the owner
+   and the group (775). Save.
 5. **Folder tree**, the same as on any NAS (`.mntcheck` at the root and in
    `dev/`, `dev/postinitscripts/`, `postdownloadscripts/fog.postdownload`).
-   From the TrueNAS shell (System → Shell):
+   From the TrueNAS shell (System → Shell, or SSH with the admin account):
 
    ```sh
    cd /mnt/<pool>/fog-images
@@ -350,39 +392,61 @@ differs on your version.
 6. **NFS share**: Shares → UNIX (NFS) Shares → **Add**:
    - Path: `/mnt/<pool>/fog-images`;
    - Networks: the LAN, for example `192.0.2.0/24`;
-   - Advanced Options: **Mapall User** `fogproject`, **Mapall Group**
+   - **Advanced Options**: **Mapall User** `fogproject`, **Mapall Group**
      `fogproject`. Every client then writes as the FOG account: the
      equivalent of Synology's "Map all users to admin", without root;
-   - accept starting the NFS service. System → Services → NFS: **Start
-     Automatically**, NFSv3 enabled, and allow non-root mounts if the
-     option is there (the equivalent of "non-privileged ports").
+   - **Save**. A **Start NFS Service** window follows, with "Enable this
+     service to start automatically" already ticked: **Start**.
+
+   Then System → Services → **NFS** (edit): Enabled Protocols shows NFSv3
+   and NFSv4 (keep NFSv3), tick **Allow non-root mount** (the equivalent of
+   Synology's "non-privileged ports"), **Save**.
 
    PCs mount the `dev/` subfolder of the share: Linux NFS servers allow it
    without an option. Check it with the tests of
    [section 4.2](#42-tests-from-the-fog-server-before-the-first-capture).
-7. **SFTP**: System → Services → **SSH**: running and **Start
-   Automatically**; in its settings, allow password login for the
-   `fogproject` group (Password Login Groups). TrueNAS does not lock SFTP
-   users into a folder: SFTP sees the real path, `/mnt/<pool>/fog-images`.
-8. **The VM**: Virtual Machines → **Add**:
-   - Guest OS **Linux**, name `fog`, boot method **UEFI**, Secure Boot not
-     needed for the server itself;
-   - 2 virtual CPUs, 4 GiB of memory;
-   - disk: create a new zvol of 32 GiB, VirtIO;
-   - network: VirtIO, attached to **`br0`**;
-   - installation media: the Debian 13 netinst ISO (upload it in the
-     wizard); a display device, to install from the web console;
-   - autostart on.
+7. **SFTP**: System → Services → **SSH** is usually already running and
+   started automatically; nothing else to set. The account's "Allow SSH
+   Login with Password" (step 3) allows password login for this account
+   only, the rest of the NAS keeps key-only login (no Password Login
+   Groups needed). TrueNAS does not lock SFTP users into a folder: SFTP
+   sees the real path, `/mnt/<pool>/fog-images`.
+8. **The VM**: Virtual Machines → **Add**. The wizard has seven pages:
+   - **Operating System**: Guest OS **Linux**, name `fog`, Boot Method
+     **UEFI**, Secure Boot not needed for the server itself, **Start on
+     Boot** (ticked by default). **Enable Display**: TrueNAS 25.10 has no
+     web console any more, the display is **VNC**, read with a separate
+     VNC client at `<NAS address>:5900`. Bind: the NAS's address; a
+     display **password is required, 8 characters at most**;
+   - **CPU And Memory**: 2 virtual CPUs, 4 GiB;
+   - **Disks**: create a new zvol of 32 GiB; the disk type is **AHCI by
+     default: choose VirtIO**;
+   - **Network Interface**: VirtIO (the default), attached to **`br0`**;
+   - **Installation Media**: the Debian 13 netinst ISO. **Upload New Image
+     File** first asks for an ISO save location: a dataset, for example
+     `<pool>/isos` (create it first). An ISO already copied to a dataset
+     (over SSH, for example) can be chosen in the tree instead;
+   - **GPU**: nothing; **Confirm Options**: **Save**, then start the VM.
 
    Then install Debian as in [section 3.5](#35-debian-13), without the
-   image disk part (the images are on the NFS share). One user reported a
-   Debian 13 netinst ISO that would not start from the virtual CD-ROM of
-   TrueNAS 25.10.3: if it happens, note the exact message.
+   image disk part (the images are on the NFS share). The Debian 13.8
+   netinst ISO starts normally on TrueNAS 25.10.8.
+
+   - **After the installation, the VM starts the installer again**: the
+     virtual CD-ROM comes before the disk in the boot order. Power the VM
+     off, VM → **Devices** → delete the CD-ROM, start the VM again.
+   - The VNC console may fill with `AF_VSOCK` kernel messages: harmless.
+     To keep the console readable:
+     `echo 'kernel.printk = 3 4 1 3' | sudo tee /etc/sysctl.d/20-quiet-console.conf && sudo sysctl --system`.
+   - If the host name proposed by DHCP or IPv6 is not the one you want
+     (for example a name built from the IPv6 address), fix it with
+     `sudo hostnamectl set-hostname fog`.
 9. **FOG storage node and `site.conf`**: as in
    [section 4.3](#43-fog-storage-node), with TrueNAS's paths:
-   - Image Path: `/mnt/<pool>/fog-images/` (trailing `/`);
-   - FTP Path: `/mnt/<pool>/fog-images` (the same path, SFTP is not
-     chrooted);
+   - Storage Node Image Path: `/mnt/<pool>/fog-images`;
+   - Storage Node FTP Path: `/mnt/<pool>/fog-images` (the same path, SFTP
+     is not chrooted);
+   - Node Service Account: `fogproject`;
    - `NFS_EXPORT=192.0.2.20:/mnt/<pool>/fog-images`.
 
 ## 5. Install FOG 1.6.1
@@ -422,13 +486,21 @@ On the Debian 13 server, as root.
    keep the 10-second boot delay of [section 7](#7-network-boot-pxe) across
    reinstallations. If the installer asks you to open the web interface to
    install or update the database schema, do so, then continue.
-4. **Web interface** `https://192.0.2.10/fog/management`: change the password
-   of the `fog` account.
+4. **Web interface** `https://192.0.2.10/fog/management` (the certificate
+   warning of the browser is expected: FOG signs with its own authority).
+   The installer creates the administrator **`fog`** with the password
+   **`password`**: sign in with them, then change that password (the user
+   menu at the top right, or User Administration → Users → `fog`). This
+   `fog` exists only in FOG's database; it is not the NAS's FOG account of
+   [section 4](#4-variant-b-a-nas-as-storage-node-nfs).
 5. **TFTP** (`tftpd-hpa`): with IPv6 disabled, in `/etc/default/tftpd-hpa`,
    set `TFTP_ADDRESS="0.0.0.0:69"` (with `":69"` alone, the first request
    failed). Optional: add `-vvv` to `TFTP_OPTIONS` for a detailed log. Then
    `systemctl restart tftpd-hpa`.
-6. **FOG settings** (FOG Configuration → FOG Settings):
+6. **FOG settings** (FOG Configuration → FOG Settings). The page lists the
+   sections on the left and has no Save button: each value is saved as
+   soon as you leave its field, or tick a box, and a "Settings Update
+   Success" message confirms it.
    - `FOG_CHANGE_HOSTNAME_EARLY` = **0**: otherwise FOS renames Windows to
      the FOG host name at every restore. The FOG host name can then differ
      from the Windows name. It is in the **General Settings** section of
@@ -460,7 +532,9 @@ On the Debian 13 server, as root.
    ```
 
    Create what is missing, as listed in [section 4.1](#41-nas-settings).
-   Variant B: create the NAS storage node ([section 4.3](#43-fog-storage-node)).
+   Variant B: the tree is the one created on the share
+   ([section 4.1](#41-nas-settings) or [4.4](#44-on-truenas-community-edition-scale));
+   create the NAS storage node ([section 4.3](#43-fog-storage-node)).
 
 ## 6. Install fogx (`install.sh`)
 
@@ -528,12 +602,20 @@ sudo apt install dnsmasq mariadb-client python3 xz-utils cpio cron nfs-common
 ```
 
 (`nfs-common` only for `STORAGE=nfs`: `install.sh` and `fogx-shrink` mount
-the NAS share.) Then it installs:
+the NAS share.) Right after FOG 1.6.1 on Debian 13, only `dnsmasq` was
+missing; the others came with FOG or with Debian. Installing the `dnsmasq`
+package starts it with Debian's default configuration, which serves no
+DHCP; the proxy DHCP starts only when `install.sh` writes its
+configuration. **From then on the LAN has one more proxy DHCP**: see "One
+FOG server per LAN" in [section 2](#2-network-requirements) before running
+`install.sh` on a network that already has a FOG server.
+
+Then it installs:
 
 | Installed | Role |
 | --- | --- |
 | `/etc/fogx/fogx.conf` | the values of `site.conf` used on the server (same names, shell syntax), read by the server scripts |
-| `$IMAGES_DIR/dev/postinitscripts/fog.postinit`, `fogx.sh` | fogx itself, loaded by FOS at the start of every task. FOG's original `fog.postinit` (a template that does nothing) is kept once as `fog.postinit.before-fogx`. With `STORAGE=nfs`, the NAS share is mounted on `IMAGES_DIR` for the copy, then unmounted |
+| `$IMAGES_DIR/dev/postinitscripts/fog.postinit`, `fogx.sh` | fogx itself, loaded by FOS at the start of every task. FOG's original `fog.postinit` (a template that does nothing), if there is one, is kept once as `fog.postinit.before-fogx`; a tree created by hand on a NAS has none. With `STORAGE=nfs`, the NAS share is mounted on `IMAGES_DIR` for the copy, then unmounted |
 | `/etc/dnsmasq.d/fog-proxy.conf` | the proxy DHCP, rendered from `fos-extension/server/fog-proxy.conf.in` (`FOG_SERVER_IP`, `LAN_NETMASK`, interface), checked with `dnsmasq --test`; dnsmasq enabled and restarted when it changed |
 | `/usr/local/sbin/fogx-pxe-sync`, `fogx-pxe-sync.timer` (10 s) | boot file per PC (`fogx_pxe=` profiles): list in `/etc/fogx/pxe-hosts`, state in `https://<server>/fogx-status/pxe.json`, which FogBackup waits for before restarting a PC |
 | `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe` (every minute) | removes one-shot host arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress |
@@ -668,11 +750,13 @@ FOG Configuration → **FOG Settings** → section **API System** →
 None of the built-in roles fits: Technician cannot create images,
 Administrator gives everything.
 
-1. Menu **Roles** → **Create New Role**.
+1. Menu **User Administration** → **Roles** → **Create New Role**.
 2. **Role Name**: `FogBackup`. **Role Description**: for example "Service
    account of FogBackup". **Allowed Networks**: empty, or your local network
    (for example `192.0.2.0/24`) to accept the key from the LAN only. Create.
-3. Open the role, tab **Permissions**. It is a grid: one row per area
+   "Role Create Success" appears and the form is emptied again.
+3. Open the role: **Roles** → **List All Roles** → `FogBackup`, tab
+   **Permissions**. It is a grid: one row per area
    (Hosts, Images, Tasks…), one column per action (View, Create, Edit,
    Delete, Task, Export). Leave **Administrator (full access)** unticked
    and tick exactly these boxes:
@@ -708,18 +792,23 @@ Administrator gives everything.
 
 #### Step 3: create the service account `fogbackup`
 
-1. Menu **Users** → **Create New User**.
+1. Menu **User Administration** → **Users** → **Create New User**.
 2. **User Name**: `fogbackup`. Tick **API Only Account** ("a service
    account: it may hold API tokens and can never sign in to this
    interface"): the password fields disappear, FOG gives the account an
-   unusable random password. Create.
-3. Open the user, tab **Roles**: tick `FogBackup` and save. No other role,
+   unusable random password. Leave **User API Enable** unticked (the legacy
+   API access, not needed for access keys). Create; the form is emptied
+   again.
+3. Open the user (**Users** → **List All Users** → `fogbackup`), tab
+   **Roles**: click the `FogBackup` row to select it, then **Add
+   selected**; its **Associated** box is then ticked. No other role,
    Administrator above all.
 
 #### Step 4: issue the access key
 
 1. Still on the user `fogbackup`: tab **API**, card **Bearer API Tokens** →
-   **Issue Token**.
+   **Issue Token**. The upper card of the same tab ("User API Enable",
+   "User API Token") is FOG's legacy API access: leave it alone.
 2. **Name** ("what this token is for"): for example `FogBackup PCs`. It is
    required and unique for this account. **Expires**: empty for no expiry,
    or a date if your policy asks for one (FogBackup then needs a new key
@@ -762,6 +851,20 @@ repository root as `fog-root-ca.cer` (the `FOG_ROOT_CA` value of `site.conf`;
 `*.cer` files are never committed). The chain is: server certificate →
 "FOG Web CA" → "FOG Server CA". FOG publishes no revocation list, so
 FogBackup does not check revocation.
+
+Every FOG installation creates its **own** authority: a FogBackup.exe built
+for one server (section 9.3) does not trust another one. To point a PC at
+another FOG server without rebuilding, use FogBackup's **Settings**: FOG
+server address, **Server certificate authority** → **Choose file…**, and
+the access key of that server. Settings are kept per PC and take
+precedence over the values built into the exe; **Use built-in** goes back
+to the authority built into the exe. To get the file on the PC, open the
+URL above in a browser: it saves `ca.cert.der`, and Windows Explorer, which
+hides known extensions, shows it as `ca.cert`. The file dialog of
+FogBackup 0.7.0 lists only `*.cer`, `*.crt` and `*.pem`: type the full name
+`ca.cert.der` in its File name box. Renaming it in Explorer only works with
+the extensions shown (View → Show → File name extensions): otherwise
+"ca.cer" becomes `ca.cer.der`, still hidden from the dialog.
 
 ### 9.3 Publish FogBackup on the FOG server
 

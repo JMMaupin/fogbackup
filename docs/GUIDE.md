@@ -122,8 +122,12 @@ motherboard between the backup and the restore.
    only: on another PC, it must be entered again. If FogBackup was published
    for your server (see [INSTALL.md](INSTALL.md)), the server address
    (`https://192.0.2.10/fog`) and its certificate authority are already set;
-   otherwise, enter them on the same screen. **Test connection** checks
-   everything. Where the key comes from (created once by whoever installed
+   otherwise, enter them on the same screen. For **another FOG server**
+   than the one FogBackup was published for: its address, its certificate
+   authority (**Choose file…**, see
+   [INSTALL.md §9.2](INSTALL.md#92-fogs-root-certificate)) and its own key;
+   **Use built-in** goes back to the authority built into FogBackup.
+   **Test connection** checks everything. Where the key comes from (created once by whoever installed
    the FOG server): [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
 
 ![Settings screen: server, certificate authority, access key](screenshots/settings.png)

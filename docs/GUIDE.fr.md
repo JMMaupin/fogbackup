@@ -127,6 +127,10 @@ restauration.
    FogBackup a été publié pour votre serveur (voir [INSTALL.md](INSTALL.md)),
    l'adresse du serveur (`https://192.0.2.10/fog`) et son autorité de
    certificat sont déjà réglées ; sinon, les saisir dans le même écran.
+   Pour **un autre serveur FOG** que celui pour lequel FogBackup a été
+   publié : son adresse, son autorité de certificat (**Choose file…**, voir
+   [INSTALL.md §9.2](INSTALL.md#92-fogs-root-certificate)) et sa propre clé ;
+   **Use built-in** revient à l'autorité intégrée à FogBackup.
    **Test connection** vérifie le tout. D'où vient la clé (créée une fois par
    celui qui a installé le serveur FOG) :
    [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
