@@ -261,8 +261,15 @@ public partial class RestoreOtherView : UserControl
         catch (Exception ex) when (ex is FogApiException or TaskCanceledException) { return; }
         var keep = (UnknownList.SelectedItem as UnknownItem)?.Pc.Mac;
         var items = seen.Select(p => new UnknownItem(p, UnknownLabel(p))).ToList();
-        UnknownList.ItemsSource = items;
-        UnknownList.SelectedItem = items.FirstOrDefault(i => i.Pc.Mac == keep);
+        // Refreshed every 3 s: the selection put back is not a new choice
+        refreshingUnknown = true;
+        try
+        {
+            UnknownList.ItemsSource = items;
+            UnknownList.SelectedItem = items.FirstOrDefault(i => i.Pc.Mac == keep);
+        }
+        finally { refreshingUnknown = false; }
+        if (keep != null && UnknownList.SelectedItem == null) Unknown_Changed(UnknownList, null!);
         UnknownEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -278,8 +285,16 @@ public partial class RestoreOtherView : UserControl
                + (p.Host.Length > 0 ? $" · known as {p.Host}, no task" : "");
     }
 
-    void Unknown_Changed(object sender, SelectionChangedEventArgs e)
+    // Network start profile taken from the host of the same PC on another
+    // server (fogx_pxe=...), set at registration (0.8.4)
+    string? borrowedPxe;
+    bool refreshingUnknown;
+
+    async void Unknown_Changed(object sender, SelectionChangedEventArgs e)
     {
+        if (refreshingUnknown) return;
+        borrowedPxe = null;
+        NewPcKnown.Visibility = Visibility.Collapsed;
         if (UnknownList.SelectedItem is not UnknownItem item) { NewPcName_Changed(sender, e); return; }
         // Already known to FOG (without a task): choosing it is enough
         if (item.Pc.Host.Length > 0 && hosts.FirstOrDefault(h => h.Name == item.Pc.Host) is { } known)
@@ -291,6 +306,25 @@ public partial class RestoreOtherView : UserControl
         }
         if (NewPcName.Text.Length == 0 || NewPcName.Text.StartsWith("pc-"))
             NewPcName.Text = "pc-" + item.Pc.Mac.Replace(":", "")[^6..];
+        NewPcName_Changed(sender, e);
+
+        // Known to another server (same MAC): its name and network start
+        // profile are reused (a PC that needs a particular iPXE would hang
+        // with the default one)
+        NewPcKnown.Text = "Looking for this PC on the other FOG servers…";
+        NewPcKnown.Visibility = Visibility.Visible;
+        var found = await state.FindHostElsewhereAsync(item.Pc.Mac);
+        if ((UnknownList.SelectedItem as UnknownItem)?.Pc.Mac != item.Pc.Mac) return;   // another choice meanwhile
+        if (found is not var (profile, other))
+        {
+            NewPcKnown.Visibility = Visibility.Collapsed;
+            return;
+        }
+        borrowedPxe = HostArgs.Get(other.KernelArgs, HostArgs.Pxe);
+        if (NewPcName.Text.StartsWith("pc-") && !hosts.Any(h => h.Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase)))
+            NewPcName.Text = other.Name;
+        NewPcKnown.Text = $"Known on {profile.DisplayName} as {other.Name}: its name"
+            + (borrowedPxe is { Length: > 0 } ? $" and its network start profile ({borrowedPxe}) are" : " is") + " reused.";
         NewPcName_Changed(sender, e);
     }
 
@@ -309,7 +343,8 @@ public partial class RestoreOtherView : UserControl
         RegisterButton.IsEnabled = false;
         try
         {
-            var created = await state.Fog.CreateHostAsync(name, item.Pc.Mac, null, "");
+            var args = borrowedPxe is { Length: > 0 } ? HostArgs.Set("", HostArgs.Pxe, borrowedPxe) : "";
+            var created = await state.Fog.CreateHostAsync(name, item.Pc.Mac, null, args);
             hosts = await state.Fog.ListHostsAsync();
             HostBox.ItemsSource = hosts;
             HostBox.SelectedItem = hosts.FirstOrDefault(h => h.Id == created.Id);
@@ -486,7 +521,10 @@ public partial class RestoreOtherView : UserControl
         var sameAsHere = h != null && h.Id == state.Host?.Id;
         if (sameAsHere)
             Show("This is the PC you are using: use Restore on this PC instead.", ok: false);
-        PrepareButton.IsEnabled = h != null && img != null && !blocked && !sameAsHere
+        // A task already waiting or running for this PC: nothing more to prepare
+        // (a second click got "Host is already a member of an active task")
+        var taskThere = h != null && (preparedHost?.Id == h.Id || tracked?.HostId == h.Id);
+        PrepareButton.IsEnabled = h != null && img != null && !blocked && !sameAsHere && !taskThere
                                   && (!danger || Confirm.IsChecked == true)
                                   && (!wipe || Operations.IsSystemImage(img));
     }

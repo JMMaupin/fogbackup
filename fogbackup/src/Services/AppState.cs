@@ -178,6 +178,25 @@ public sealed class AppState : IDisposable
     }
 
     // Client for a server from the settings (other than the chosen one), to dispose after use
+    // PC known to another server of the settings ("New PC", 0.8.4): its host
+    // there, read with that server's key. A server without a key or
+    // unreachable is skipped. First found, in the order of the settings.
+    public async Task<(ServerProfile Profile, FogHost Host)?> FindHostElsewhereAsync(string mac)
+    {
+        if (Demo.On) return null;
+        foreach (var p in Settings.Servers.Where(p => p != Server && p.HasToken && p.HasRootCa))
+        {
+            try
+            {
+                using var fog = ClientFor(p);
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                if (await fog.FindHostByMacAsync(mac, cts.Token) is { } h) return (p, h);
+            }
+            catch (Exception e) when (e is FogApiException or System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException) { }
+        }
+        return null;
+    }
+
     public static FogClient ClientFor(ServerProfile p) =>
         Demo.On ? Demo.Client(Demo.AccessKey) : new FogClient(new Uri(p.Url), p.ReadToken(), p.LoadRootCa());
 

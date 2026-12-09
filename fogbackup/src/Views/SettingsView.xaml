@@ -8,11 +8,12 @@
         </StackPanel>
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-            <TextBlock x:Name="TestResult" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <!-- Buttons first: the message takes the remaining width and wraps -->
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                 <Button x:Name="TestButton" Content="Test connection" Padding="18,6" Margin="0,0,8,0" Click="Test_Click" />
                 <Button x:Name="SaveButton" Content="Save" Padding="18,6" Style="{DynamicResource AccentButtonStyle}" Click="Save_Click" />
             </StackPanel>
+            <TextBlock x:Name="TestResult" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" />
         </DockPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">

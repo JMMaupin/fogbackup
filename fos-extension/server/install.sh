@@ -207,6 +207,26 @@ mkdir -p "$STATUS_DIR"
 chmod 755 "$STATUS_DIR"
 info "ready      $STATUS_DIR"
 
+# ---------------------------------------------------------------- older iPXE
+# Profile fogx_pxe=ipxe-1.5.9 (fog-proxy.conf): iPXE of FOG 1.5.9, for firmware
+# that hangs with FOG 1.6's iPXE (ASUS X201EP). Taken from FOG's repository,
+# tag 1.5.9, and checked against its known SHA-256. Not fatal: without it,
+# only the PCs with that profile cannot start on the network.
+OLD_IPXE_DIR=/tftpboot/old-1.5.9
+OLD_IPXE_SHA=16b6d643cdc23f446b6ed995edf7ae5a7599a0ac9a7208d9ae0bfd17d33e1c27
+OLD_IPXE_URL=https://raw.githubusercontent.com/FOGProject/fogproject/1.5.9/packages/tftp/snponly.efi
+say "Older iPXE for the ipxe-1.5.9 profile: $OLD_IPXE_DIR"
+if [[ -f $OLD_IPXE_DIR/snponly.efi ]] && [[ $(sha256sum "$OLD_IPXE_DIR/snponly.efi" | cut -d' ' -f1) == "$OLD_IPXE_SHA" ]]; then
+    info "present    $OLD_IPXE_DIR/snponly.efi"
+elif curl -fsSL --max-time 60 -o "$TMP_DIR/snponly.efi" "$OLD_IPXE_URL" \
+        && [[ $(sha256sum "$TMP_DIR/snponly.efi" | cut -d' ' -f1) == "$OLD_IPXE_SHA" ]]; then
+    install -d -m 755 "$OLD_IPXE_DIR"
+    install -m 644 "$TMP_DIR/snponly.efi" "$OLD_IPXE_DIR/snponly.efi"
+    info "installed  $OLD_IPXE_DIR/snponly.efi (FOG 1.5.9)"
+else
+    warn "could not get $OLD_IPXE_URL with the expected SHA-256: PCs with fogx_pxe=ipxe-1.5.9 will not start on the network"
+fi
+
 # ---------------------------------------------------------------- proxy DHCP
 say "Proxy DHCP: $DNSMASQ_CONF"
 sed -e "s|@FOG_SERVER_IP@|$FOG_SERVER_IP|g" \
