@@ -25,6 +25,7 @@ public partial class MainWindow : Window
         // Version x.y.z (<Version> tag of the project): title and bottom of the menu
         Title = $"FogBackup {AppVersion}";
         VersionText.Text = $"FogBackup {AppVersion}";
+        Operations.AskCancelElsewhere = AskCancelElsewhere;
         state.Changed += UpdateServerStatus;
         Loaded += async (_, _) =>
         {
@@ -112,12 +113,69 @@ public partial class MainWindow : Window
         enc.Save(fs);
     }
 
+    bool updatingPicker;
+
     void UpdateServerStatus()
     {
         var ok = state.ServerError == null && state.ServerVersion != null;
         ServerDot.Fill = ok ? (Brush)FindResource("OkBrush") : (Brush)FindResource("FailBrush");
         ServerText.Text = ok ? "FOG server connected" : "FOG server unavailable";
         // Server not set (built without a default address): no address to show
-        ServerSub.Text = Uri.TryCreate(state.Settings.Server, UriKind.Absolute, out var uri) ? uri.Host : "Not set";
+        var host = state.Server.HasServer ? ServerProfile.HostOf(state.Server.Url) : "Not set";
+        var name = state.Server.DisplayName;
+        var several = state.Settings.Servers.Count > 1;
+        ServerSub.Text = several || !state.Server.HasServer || name == host ? host : $"{name} · {host}";
+
+        // Picker: each server with its state (connected, key refused, unreachable)
+        PickerLabel.Visibility = ServerPicker.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
+        if (!several) return;
+        updatingPicker = true;
+        var items = (state.Servers.Count == state.Settings.Servers.Count
+                ? state.Servers
+                : state.Settings.Servers.Select(p => new ServerState(p, ServerHealth.Checking)))
+            .Select(s => new PickerItem(s.Profile.DisplayName, $"{s.Profile.DisplayName} · {s.Label}")).ToList();
+        ServerPicker.ItemsSource = items;
+        ServerPicker.SelectedItem = items.FirstOrDefault(i => i.Name == state.Server.DisplayName);
+        updatingPicker = false;
+    }
+
+    sealed record PickerItem(string Name, string Title);
+
+    async void ServerPicker_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingPicker || ServerPicker.SelectedItem is not PickerItem item || item.Name == state.Server.DisplayName) return;
+        ServerPicker.IsEnabled = false;
+        try
+        {
+            Navigate("home");
+            await state.SelectServerAsync(item.Name);
+        }
+        finally
+        {
+            ServerPicker.IsEnabled = true;
+        }
+    }
+
+    // Safeguard (Operations): this PC already has a task on another server.
+    // Called from the preparation, which runs off the UI thread
+    // (RestartingView, Task.Run): the question goes through the Dispatcher.
+    bool AskCancelElsewhere(TaskElsewhere t) =>
+        Dispatcher.CheckAccess() ? AskCancelElsewhereUi(t) : Dispatcher.Invoke(() => AskCancelElsewhereUi(t));
+
+    bool AskCancelElsewhereUi(TaskElsewhere t)
+    {
+        var what = t.Entry.Reason == "secure-boot-enrolment" ? "a Secure Boot step" : "a backup or restore";
+        var canCancel = t.Profile.ReadToken() != null;
+        var text = $"{t.Entry.Host} already has {what} waiting on the server {t.Profile.DisplayName} "
+                   + $"({ServerProfile.HostOf(t.Profile.Url)}).\n\nBoth servers would answer this PC at its next network start. "
+                   + (canCancel ? $"Cancel it on {t.Profile.DisplayName} and go on here?"
+                                : $"FogBackup has no access key for {t.Profile.DisplayName}: cancel it on that server first.");
+        if (!canCancel)
+        {
+            MessageBox.Show(this, text, "Task on another FOG server", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        return MessageBox.Show(this, text, "Task on another FOG server", MessageBoxButton.YesNo,
+                               MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 }

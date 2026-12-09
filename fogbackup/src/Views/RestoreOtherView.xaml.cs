@@ -10,6 +10,7 @@ namespace FogBackup.Views;
 public partial class RestoreOtherView : UserControl
 {
     sealed record ImageItem(FogImage Image, string Label);
+    sealed record UnknownItem(UnknownPc Pc, string Label);
 
     // PC chosen from the PCs screen (FOG host name), consumed on loading
     public static string? PreselectHost { get; set; }
@@ -51,6 +52,7 @@ public partial class RestoreOtherView : UserControl
 
     async Task PollOnceAsync()
     {
+        if (NewPcCard.Visibility == Visibility.Visible) await RefreshUnknownAsync();
         var h = Host;
         if (state.Fog == null || h == null) return;
         try
@@ -231,15 +233,111 @@ public partial class RestoreOtherView : UserControl
 
     void Host_Changed(object sender, SelectionChangedEventArgs e) => FillImages(null);
 
+    // ------------------------------------------------------------ unknown PC (0.8.0)
+
+    // The filtered proxy answers only the PCs that have a task: a new PC is
+    // therefore never served. It is spotted from its ignored request
+    // (unknown.json, over 15 minutes), then created in FOG here; it is then
+    // started on the network.
+
+    async void NewPc_Click(object sender, RoutedEventArgs e)
+    {
+        NewPcCard.Visibility = Visibility.Visible;
+        NewPcButton.IsEnabled = false;
+        await RefreshUnknownAsync();
+    }
+
+    void CloseNewPc_Click(object sender, RoutedEventArgs e)
+    {
+        NewPcCard.Visibility = Visibility.Collapsed;
+        NewPcButton.IsEnabled = true;
+    }
+
+    async Task RefreshUnknownAsync()
+    {
+        if (state.Fog == null) return;
+        IReadOnlyList<UnknownPc> seen;
+        try { seen = await state.Fog.GetUnknownPcsAsync(); }
+        catch (Exception ex) when (ex is FogApiException or TaskCanceledException) { return; }
+        var keep = (UnknownList.SelectedItem as UnknownItem)?.Pc.Mac;
+        var items = seen.Select(p => new UnknownItem(p, UnknownLabel(p))).ToList();
+        UnknownList.ItemsSource = items;
+        UnknownList.SelectedItem = items.FirstOrDefault(i => i.Pc.Mac == keep);
+        UnknownEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    static string UnknownLabel(UnknownPc p)
+    {
+        var ago = p.LastSeen is DateTime d ? DateTime.Now - d : (TimeSpan?)null;
+        var when = ago == null ? "" : ago.Value.TotalMinutes < 1 ? "just now" : $"{ago.Value.TotalMinutes:0} min ago";
+        var fw = p.Firmware switch
+        {
+            "uefi64" => "UEFI 64-bit", "uefi32" => "UEFI 32-bit", "bios" => "BIOS (legacy)", "ipxe" => "iPXE", _ => p.Firmware,
+        };
+        return $"{p.Mac} · {fw} · {when}, {p.Attempts} attempt{(p.Attempts > 1 ? "s" : "")}"
+               + (p.Host.Length > 0 ? $" · known as {p.Host}, no task" : "");
+    }
+
+    void Unknown_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (UnknownList.SelectedItem is not UnknownItem item) { NewPcName_Changed(sender, e); return; }
+        // Already known to FOG (without a task): choosing it is enough
+        if (item.Pc.Host.Length > 0 && hosts.FirstOrDefault(h => h.Name == item.Pc.Host) is { } known)
+        {
+            HostBox.SelectedItem = known;
+            CloseNewPc_Click(sender, new RoutedEventArgs());
+            Show($"{known.Name} is already known to FOG: it is now selected.", ok: true);
+            return;
+        }
+        if (NewPcName.Text.Length == 0 || NewPcName.Text.StartsWith("pc-"))
+            NewPcName.Text = "pc-" + item.Pc.Mac.Replace(":", "")[^6..];
+        NewPcName_Changed(sender, e);
+    }
+
+    void NewPcName_Changed(object sender, RoutedEventArgs e)
+    {
+        var name = NewPcName.Text.Trim();
+        RegisterButton.IsEnabled = UnknownList.SelectedItem is UnknownItem && name.Length > 0
+                                   && Operations.FogHostName(name) == name.ToLowerInvariant()
+                                   && !hosts.Any(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    async void Register_Click(object sender, RoutedEventArgs e)
+    {
+        if (state.Fog == null || UnknownList.SelectedItem is not UnknownItem item) return;
+        var name = NewPcName.Text.Trim().ToLowerInvariant();
+        RegisterButton.IsEnabled = false;
+        try
+        {
+            var created = await state.Fog.CreateHostAsync(name, item.Pc.Mac, null, "");
+            hosts = await state.Fog.ListHostsAsync();
+            HostBox.ItemsSource = hosts;
+            HostBox.SelectedItem = hosts.FirstOrDefault(h => h.Id == created.Id);
+            NewPcName.Text = "";
+            CloseNewPc_Click(sender, e);
+            Show($"{name} is registered. Choose the backup to put on it (tick “The disk was replaced or wiped” for a new disk), "
+                 + "then Prepare the restore and start it on the network again.", ok: true);
+        }
+        catch (FogApiException ex)
+        {
+            Show(ex.Message, ok: false);
+            RegisterButton.IsEnabled = true;
+        }
+    }
+
     // Backups of this PC: those with its name, plus the image it already points to.
     // select: name of the image to select (otherwise the most recent, not shrunk)
     void FillImages(string? select)
     {
         var h = Host;
         if (h == null) return;
-        var list = images
+        var own = images
             .Where(i => i.Name.StartsWith(h.Name + "-", StringComparison.OrdinalIgnoreCase)
                         || (i.Id == h.ImageId))
+            .ToList();
+        // PC without a backup (new PC, 0.8.0): the backups of the other PCs
+        othersOnly = own.Count == 0;
+        var list = (othersOnly ? images : own)
             .OrderByDescending(i => i.Created ?? DateTime.MinValue)
             .Select(i => new ImageItem(i, $"{i.Created:d MMM yyyy, HH:mm} · {i.Name}"))
             .ToList();
@@ -249,6 +347,9 @@ public partial class RestoreOtherView : UserControl
         shrink = null;
         Update();
     }
+
+    // The list shows the backups of the other PCs (this one has none)
+    bool othersOnly;
 
     // Shrunk copy being prepared on the server for the chosen image
     ShrinkStatus? shrink;
@@ -307,8 +408,9 @@ public partial class RestoreOtherView : UserControl
     {
         var h = Host;
         var img = Image;
-        ImageInfo.Text = img == null ? "No backup of this PC on the server."
-            : $"{DiskBar.Gb(img.ServerBytes)} on the FOG server · " +
+        ImageInfo.Text = img == null ? "No backup on the server."
+            : (othersOnly ? "This PC has no backup of its own: backups of the other PCs are listed. " : "")
+              + $"{DiskBar.Gb(img.ServerBytes)} on the FOG server · " +
               (IsSmall(img) ? "reduced copy for a smaller disk"
                : Operations.HasData(img) ? $"Windows, system partitions and {Operations.DataSummary(img)}"
                : Operations.IsSystemImage(img) ? "Windows and system partitions" : "Windows partition only (same disk only)");

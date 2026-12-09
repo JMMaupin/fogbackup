@@ -4,7 +4,7 @@
     <DockPanel>
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="Settings" FontSize="28" FontWeight="SemiBold" />
-            <TextBlock FontSize="14" Opacity="0.75" Text="Connection to the FOG server." />
+            <TextBlock FontSize="14" Opacity="0.75" Text="FOG servers this PC can back up to." />
         </StackPanel>
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
@@ -17,29 +17,56 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
             <StackPanel>
-                <!-- Server -->
+                <!-- Server list (0.8.0) -->
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <Label Target="{Binding ElementName=ServerBox}" Padding="0" Margin="0,0,0,6">
+                        <TextBlock Text="FOG servers" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Add server" Padding="12,4" Margin="8,0,0,0" Click="AddServer_Click" />
+                                <Button x:Name="RemoveServerButton" Content="Remove" Padding="12,4" Margin="8,0,0,0" Click="RemoveServer_Click" />
+                            </StackPanel>
+                            <ComboBox x:Name="ProfileBox" DisplayMemberPath="DisplayName" AutomationProperties.Name="Server to edit"
+                                      SelectionChanged="Profile_Changed" />
+                        </DockPanel>
+                        <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Backups and restores go to the server chosen in the left bar. Removing a server here changes nothing on it." />
+                    </StackPanel>
+                </Border>
+
+                <!-- Server chosen in the list -->
+                <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <Label Target="{Binding ElementName=NameBox}" Padding="0" Margin="0,0,0,6">
+                            <TextBlock Text="Name" FontWeight="SemiBold" />
+                        </Label>
+                        <TextBox x:Name="NameBox" TextChanged="Name_Changed" />
+                        <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" Text="Shown in the left bar, for example Home or Travel" />
+
+                        <Label Target="{Binding ElementName=ServerBox}" Padding="0" Margin="0,16,0,6">
                             <TextBlock Text="FOG server address" FontWeight="SemiBold" />
                         </Label>
-                        <TextBox x:Name="ServerBox" />
+                        <TextBox x:Name="ServerBox" TextChanged="Address_Changed" />
                         <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" Text="For example https://192.0.2.10/fog" />
 
                         <TextBlock Text="Server certificate authority" FontWeight="SemiBold" Margin="0,16,0,6" />
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="FetchCaButton" Content="Get from server" Padding="12,4" Margin="8,0,0,0" Click="FetchCa_Click" />
                                 <Button Content="Choose file…" Padding="12,4" Margin="8,0,0,0" Click="ChooseCa_Click" />
                                 <Button x:Name="BuiltInCaButton" Content="Use built-in" Padding="12,4" Margin="8,0,0,0" Click="BuiltInCa_Click" />
                             </StackPanel>
                             <TextBlock x:Name="CaText" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </DockPanel>
+                        <TextBox x:Name="CaFingerprint" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
+                                 FontFamily="Consolas" FontSize="12" Opacity="0.8" Margin="0,4,0,0" TextWrapping="Wrap"
+                                 AutomationProperties.Name="Certificate authority fingerprint" />
                         <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" TextWrapping="Wrap"
-                                   Text="Only a server whose certificate is signed by this authority is accepted. FOG serves it at https://&lt;FOG server&gt;/fog/management/other/ca.cert.der" />
+                                   Text="Only a server whose certificate is signed by this authority is accepted. To compare, the command fogx-fingerprint on the FOG server shows its fingerprint." />
                     </StackPanel>
                 </Border>
 
-                <!-- Access key -->
+                <!-- Access key of the chosen server -->
                 <Border Style="{StaticResource Card}" Margin="0,12,0,0">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,6">
@@ -54,7 +81,7 @@
                         </Label>
                         <PasswordBox x:Name="KeyBox" />
                         <TextBlock FontSize="12" Opacity="0.7" Margin="0,4,0,0" TextWrapping="Wrap"
-                                   Text="Issued in FOG: User Management › user › API › Issue Token. It starts with fog_. The key is encrypted by Windows for this PC only and is never shown again." />
+                                   Text="Issued in FOG: User Management › user › API › Issue Token. It starts with fog_. Each FOG server has its own keys. The key is encrypted by Windows for this PC only and is never shown again." />
 
                         <Border x:Name="PlainFileBanner" Style="{StaticResource WarnBanner}" Margin="0,12,0,0" Visibility="Collapsed">
                             <DockPanel>
@@ -64,6 +91,14 @@
                                            Text="A plain-text key file (fogbackup.token) is next to FogBackup.exe." />
                             </DockPanel>
                         </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Network start as seen by this server (filled by Test connection) -->
+                <Border x:Name="NetCard" Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Network start on this server" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock x:Name="NetInfo" FontSize="13" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </StackPanel>

@@ -17,6 +17,44 @@ public sealed class Operations(AppState state)
     // Image created by the backup being prepared (removed if cancelled before the capture)
     public int? ImageId { get; private set; }
 
+    // Asks the user whether to cancel the task found on another server (dialog
+    // set by MainWindow); when nobody can answer: no
+    public static Func<TaskElsewhere, bool>? AskCancelElsewhere { get; set; }
+
+    // Guard before any task (0.8.0): if this PC already has a task on another
+    // server, both proxies would answer it and the first one would win. We offer
+    // to cancel it there; otherwise nothing is prepared here.
+    // macs: addresses of the target PC (by default, those of this PC)
+    async Task EnsureNoTaskElsewhereAsync(IReadOnlyCollection<string>? macs = null)
+    {
+        var t = await state.FindTaskElsewhereAsync(macs);
+        if (t == null) return;
+        var what = t.Entry.Reason == "secure-boot-enrolment" ? "a Secure Boot step" : "a backup or restore";
+        if (AskCancelElsewhere?.Invoke(t) != true)
+            throw new FogApiException($"{t.Entry.Host} already has {what} waiting on the server {t.Profile.DisplayName}: cancel it there first");
+        await AppState.CancelElsewhereAsync(t);
+    }
+
+    // Built-in Ethernet cards of this PC added to its FOG host (0.8.0): a PC that
+    // starts from another card than the one of the backup is still recognised.
+    // An address already taken by another host is left alone (FOG would mix up
+    // the PCs). A failure prevents nothing: the main card is enough for this task.
+    async Task AddBuiltInMacsAsync(FogClient fog, int hostId)
+    {
+        if (Demo.On) return;
+        try
+        {
+            var mine = (await fog.HostMacsAsync(hostId)).ToHashSet();
+            foreach (var (mac, name) in await Task.Run(SystemInspector.BuiltInEthernet))
+            {
+                if (mine.Contains(mac)) continue;
+                if (await fog.FindHostByMacAsync(mac) != null) continue;
+                await fog.AddHostMacAsync(hostId, mac, $"{name} (FogBackup)");
+            }
+        }
+        catch (FogApiException) { }
+    }
+
     // FOG host name: 15 characters at most, letters, digits, hyphens
     public static string FogHostName(string computerName)
     {
@@ -63,6 +101,7 @@ public sealed class Operations(AppState state)
         var disk = pc.WindowsDisk ?? throw new FogApiException("Windows disk not found");
         var winPart = disk.Partitions.First(p => p.Role == Models.PartitionRole.Windows);
 
+        await EnsureNoTaskElsewhereAsync();
         var host = state.Host ?? await fog.FindHostByMacAsync(mac);
         var hostName = host?.Name ?? FogHostName(pc.ComputerName);
         if (!includeSystem) data = [];
@@ -83,10 +122,11 @@ public sealed class Operations(AppState state)
         // 1. host
         host ??= await fog.CreateHostAsync(hostName, mac, null, args);
         HostId = host.Id;
+        await AddBuiltInMacsAsync(fog, host.Id);
         step("registered");
 
         // 2. dated image, then the host points to it
-        var image = await fog.CreateImageAsync(imageName, desc, state.Settings.StorageGroupId, partType);
+        var image = await fog.CreateImageAsync(imageName, desc, state.Server.StorageGroupId, partType);
         ImageId = image.Id;
         await fog.UpdateHostAsync(host.Id, image.Id, args);
         step("image");
@@ -127,6 +167,7 @@ public sealed class Operations(AppState state)
         var host = state.Host ?? throw new FogApiException("This PC is not known to the FOG server");
         var pc = state.Pc ?? throw new InvalidOperationException("PC not read");
         var imageName = image.Name;
+        await EnsureNoTaskElsewhereAsync();
         HostId = host.Id;
         step("registered");
         var args = HostArgs.Set(HostArgs.ClearOneShot(host.KernelArgs), HostArgs.Fogx, IsSystemImage(image) ? "os" : null);
@@ -163,6 +204,7 @@ public sealed class Operations(AppState state)
         var args = HostArgs.Set(HostArgs.ClearOneShot(host.KernelArgs), HostArgs.Fogx, IsSystemImage(image) ? "os" : null);
         if (wipe && !IsSystemImage(image))
             throw new FogApiException("A Windows-only backup cannot rebuild a new disk: choose a backup with system partitions");
+        await EnsureNoTaskElsewhereAsync(await fog.HostMacsAsync(host.Id));
 
         // Intended order: host image (FOG freezes it in the task), then task,
         // then only the wipe. The FOG server's safeguard (fogx-clear-wipe, every
@@ -228,6 +270,7 @@ public sealed class Operations(AppState state)
         var pc = state.Pc ?? throw new InvalidOperationException("PC not read");
         var mac = state.PrimaryMac ?? throw new FogApiException("No wired network card found");
 
+        await EnsureNoTaskElsewhereAsync();
         var host = state.Host ?? await fog.FindHostByMacAsync(mac);
         var args = HostArgs.Set(host?.KernelArgs ?? "", HostArgs.Pxe, HostArgs.PxeSecureBoot);
         args = HostArgs.Set(HostArgs.ClearOneShot(args), HostArgs.MokPassword, null);

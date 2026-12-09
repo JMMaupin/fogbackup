@@ -55,6 +55,7 @@ public static class Demo
             new("hibernation", "Hibernation off", CheckState.Ok, "hiberfil.sys is not in the backup"),
             new("cable", "Network cable connected", CheckState.Ok),
             new("netboot", "Network start available (UEFI IPv4)", CheckState.Ok),
+            new("bootorder", "Windows first in the boot order", CheckState.Ok),
             new("display", "Screen: HDMI on Intel(R) UHD Graphics 770", CheckState.Ok,
                 "HDMI, Generic monitor. The backup screens appear where the BIOS appears"),
         };
@@ -73,11 +74,18 @@ public static class Demo
 
     public static Settings Settings() => new()
     {
-        Server = ServerUrl,
-        RootCaBase64 = "demo",
-        RootCaName = "FOG Server CA",
-        ProtectedToken = Current.AccessKey ? "demo" : null,
+        Servers =
+        [
+            new() { Name = "Office", Url = ServerUrl, RootCaBase64 = "demo", RootCaName = "FOG Server CA",
+                    ProtectedToken = Current.AccessKey ? "demo" : null },
+            new() { Name = "Travel", Url = "https://192.0.2.20/fog", RootCaBase64 = "demo", RootCaName = "FOG Server CA",
+                    ProtectedToken = "demo" },
+        ],
+        Selected = "Office",
     };
+
+    // Made-up fingerprint of the demo server's authority
+    public const string CaFingerprint = "3F:9C:21:A7:5E:08:D4:6B:90:1F:C3:7A:2E:58:B6:04:D1:8E:63:F2:0A:9B:47:C5:E8:12:7D:36:AF:50:C9:84";
 
     public static FogClient Client(string? token) => new(new Uri(ServerUrl), token, new FakeFog());
 
@@ -155,12 +163,36 @@ public static class Demo
             var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
             if (path == "/fogx-status/pxe.json")
+            {
+                var waiting = jobs.Where(j => j.StateId is FogTask.Queued or FogTask.CheckedIn or FogTask.InProgress)
+                                  .GroupBy(j => j.HostId).ToDictionary(g => g.Key, g => g.Max(j => j.Id));
                 return Ok(new JsonObject
                 {
-                    ["hosts"] = new JsonArray(hosts.Where(h => HostArgs.Get(h.KernelArgs, HostArgs.Pxe) != null)
-                        .Select(h => (JsonNode)new JsonObject { ["mac"] = h.Mac, ["host"] = h.Name, ["profile"] = HostArgs.Get(h.KernelArgs, HostArgs.Pxe) })
+                    ["filter"] = "tasks",
+                    ["hosts"] = new JsonArray(hosts.Where(h => waiting.ContainsKey(h.Id) || Enrolling(h))
+                        .Select(h => (JsonNode)new JsonObject
+                        {
+                            ["mac"] = h.Mac, ["host"] = h.Name, ["profile"] = HostArgs.Get(h.KernelArgs, HostArgs.Pxe) ?? "",
+                            ["reason"] = waiting.TryGetValue(h.Id, out var t) ? $"task {t}" : "secure-boot-enrolment",
+                        })
                         .ToArray()),
+                    ["stale_tasks"] = new JsonArray(),
                 });
+            }
+            // PC started on the network without being known to FOG ("New PC" screen)
+            if (path == "/fogx-status/unknown.json")
+                return Ok(new JsonObject
+                {
+                    ["filter"] = "tasks",
+                    ["window_minutes"] = 15,
+                    ["pcs"] = new JsonArray(new JsonObject
+                    {
+                        ["mac"] = "00:00:5e:00:53:21", ["last_seen"] = DateTime.Now.AddMinutes(-1).ToString("s"),
+                        ["attempts"] = 3, ["firmware"] = "uefi64", ["host"] = "",
+                    }),
+                });
+            if (path == "/fogx-status/proxies.json")
+                return Ok(new JsonObject { ["checked"] = DateTime.Now.AddMinutes(-20).ToString("s"), ["proxies"] = new JsonArray() });
             if (parts.Length == 2 && parts[0] == "fogx-status")
             {
                 var name = Uri.UnescapeDataString(parts[1]).Replace(".json", "");
@@ -176,9 +208,13 @@ public static class Demo
             {
                 case "system":
                     return Ok(new JsonObject { ["version"] = "1.6.1" });
+                case "macaddressassociation" when method == HttpMethod.Post:
+                    return Ok(new JsonObject());
                 case "macaddressassociation":
+                    var byHost = filter.StartsWith("hostID=") && int.TryParse(filter[7..], out var mh) ? mh : (int?)null;
                     var mac = filter.Replace("mac=", "");
-                    return Page(hosts.Where(h => h.Mac == mac).Select(h => (JsonNode)new JsonObject { ["hostID"] = h.Id, ["mac"] = h.Mac }));
+                    return Page(hosts.Where(h => byHost != null ? h.Id == byHost : h.Mac == mac)
+                        .Select(h => (JsonNode)new JsonObject { ["hostID"] = h.Id, ["mac"] = h.Mac }));
                 case "host" when method == HttpMethod.Get && id is int hid:
                     return hosts.FirstOrDefault(h => h.Id == hid) is { } host ? Ok(HostJson(host)) : new HttpResponseMessage(HttpStatusCode.NotFound);
                 case "host" when method == HttpMethod.Get:
@@ -226,6 +262,10 @@ public static class Demo
             }
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
+
+        // Secure Boot enrolment in progress: served by the proxy without a task (as fogx-pxe-sync does)
+        static bool Enrolling(Host h) =>
+            HostArgs.Get(h.KernelArgs, HostArgs.Pxe)?.StartsWith("secureboot") == true && h.SbEnrollVia is not ("mok" or "db" or "trusted");
 
         static JsonNode HostJson(Host h) => new JsonObject
         {

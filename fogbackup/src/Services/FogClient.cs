@@ -22,8 +22,25 @@ public sealed record FogHost(int Id, string Name, int? ImageId, string KernelArg
     public bool TrustsFog => SbEnrollVia is "mok" or "db" or "trusted";
 }
 
-// Network boot profile of a PC as seen by the FOG server (fogx-pxe-sync, /fogx-status/pxe.json)
-public sealed record PxeEntry(string Mac, string Host, string Profile);
+// Network boot profile of a PC as seen by the FOG server (fogx-pxe-sync, /fogx-status/pxe.json).
+// Reason (since the proxy filter): "task N", "secure-boot-enrolment",
+// "profile" (filter off); empty on a server from before the filter.
+public sealed record PxeEntry(string Mac, string Host, string Profile, string Reason = "")
+{
+    // This server's proxy answers this PC for a task or an enrolment in progress
+    public bool IsPending => Reason.StartsWith("task", StringComparison.Ordinal) || Reason == "secure-boot-enrolment";
+}
+
+// Network boot state of a server: filter ("tasks", "all", empty before the
+// filter), PCs served, queued tasks too old (left out by the filter)
+public sealed record PxeStatus(string Filter, IReadOnlyList<PxeEntry> Hosts, IReadOnlyList<string> StaleTasks);
+
+// PC that asked for a network boot without being served (/fogx-status/unknown.json)
+public sealed record UnknownPc(string Mac, DateTime? LastSeen, int Attempts, string Firmware, string Host);
+
+// Result of the hourly fogx-proxy-check probe (/fogx-status/proxies.json):
+// other network boot servers seen on the network
+public sealed record ProxyProbe(DateTime? Updated, IReadOnlyList<string> OtherProxies);
 
 // PartitionTypeId: 1 = whole disk (Everything, fogx), N+2 = "Partition N only"
 public sealed record FogImage(int Id, string Name, string Path, string Description, DateTime? Created, long ServerBytes, int PartitionTypeId);
@@ -249,14 +266,137 @@ public sealed class FogClient : IDisposable
         await SendAsync(HttpMethod.Put, $"host/{hostId}", new JsonObject { ["sbenrollvia"] = "mok" }, ct);
 
     // Network boot profiles in use on the FOG server (without the access key)
-    public async Task<IReadOnlyList<PxeEntry>> GetPxeProfilesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<PxeEntry>> GetPxeProfilesAsync(CancellationToken ct = default) =>
+        (await GetPxeStatusAsync(ct))?.Hosts ?? [];
+
+    // Whole pxe.json; null if the server does not publish it
+    public async Task<PxeStatus?> GetPxeStatusAsync(CancellationToken ct = default)
     {
-        var uri = new Uri(http.BaseAddress!, "/fogx-status/pxe.json");
-        using var resp = await plain.GetAsync(uri, ct);
-        if (!resp.IsSuccessStatusCode) return [];
-        var o = TryParse(await resp.Content.ReadAsStringAsync(ct));
-        return o?["hosts"]?.AsArray().Select(n => new PxeEntry(Str(n!["mac"]).ToLowerInvariant(), Str(n["host"]), Str(n["profile"])))
-                   .ToList() ?? [];
+        var o = await GetStatusFileAsync("pxe.json", ct);
+        if (o == null) return null;
+        return new PxeStatus(Str(o["filter"]),
+            o["hosts"]?.AsArray().Select(n => new PxeEntry(Str(n!["mac"]).ToLowerInvariant(), Str(n["host"]), Str(n["profile"]), Str(n["reason"])))
+                .ToList() ?? [],
+            o["stale_tasks"]?.AsArray().Select(n => $"{Str(n!["host"])} (task {Str(n["task"])})").ToList() ?? []);
+    }
+
+    // PCs seen by the proxy without being served (last 15 minutes), most recent first
+    public async Task<IReadOnlyList<UnknownPc>> GetUnknownPcsAsync(CancellationToken ct = default)
+    {
+        var o = await GetStatusFileAsync("unknown.json", ct);
+        return o?["pcs"]?.AsArray().Select(n => new UnknownPc(Str(n!["mac"]).ToLowerInvariant(),
+                       DateTime.TryParse(Str(n["last_seen"]), out var d) ? d : null,
+                       Int(n["attempts"]), Str(n["firmware"]), Str(n["host"])))
+                   .OrderByDescending(p => p.LastSeen ?? DateTime.MinValue).ToList() ?? [];
+    }
+
+    // Other network boot servers seen by the probe; null without a probe
+    public async Task<ProxyProbe?> GetProxyProbeAsync(CancellationToken ct = default)
+    {
+        var o = await GetStatusFileAsync("proxies.json", ct);
+        if (o == null) return null;
+        var others = o["proxies"]?.AsArray()
+            .Where(n => n?["self"]?.GetValue<bool>() != true)
+            .Select(n => Str(n!["server"]))
+            .ToList() ?? [];
+        return new ProxyProbe(DateTime.TryParse(Str(o["checked"]), out var u) ? u : null, others);
+    }
+
+    // State file published by the FOG server under /fogx-status/ (static, without the key)
+    async Task<JsonNode?> GetStatusFileAsync(string name, CancellationToken ct)
+    {
+        var uri = new Uri(http.BaseAddress!, "/fogx-status/" + name);
+        try
+        {
+            using var resp = await plain.GetAsync(uri, ct);
+            return resp.IsSuccessStatusCode ? TryParse(await resp.Content.ReadAsStringAsync(ct)) : null;
+        }
+        catch (HttpRequestException) { return null; }
+    }
+
+    // Is the access key accepted? (lightest authenticated call)
+    public async Task CheckAccessKeyAsync(CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Get, "image?start=0&length=1", null, ct);
+
+    // ------------------------------------------------------------ MAC addresses
+
+    // MAC addresses of a host (primary included), in lower case
+    public async Task<IReadOnlyList<string>> HostMacsAsync(int hostId, CancellationToken ct = default)
+    {
+        var page = await SendAsync(HttpMethod.Get,
+            "macaddressassociation?start=0&length=100&filter=" + Uri.EscapeDataString($"hostID={hostId}"), null, ct);
+        return page?["data"]?.AsArray().Where(n => Int(n!["hostID"]) == hostId)
+                   .Select(n => Str(n!["mac"]).ToLowerInvariant()).ToList() ?? [];
+    }
+
+    // Adds a secondary MAC address to a host (another network card of the same PC)
+    public async Task AddHostMacAsync(int hostId, string mac, string description, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["hostID"] = hostId, ["mac"] = mac.ToLowerInvariant(), ["description"] = description,
+            ["primary"] = 0, ["pending"] = 0,
+        };
+        await SendAsync(HttpMethod.Post, "macaddressassociation", body, ct);
+    }
+
+    // ------------------------------------------------------------ server authority
+
+    // Fetches the root authority the FOG server publishes, before any trust: no
+    // access key is sent. The certificate the server presents must descend from
+    // it (otherwise it is not its own). The user then confirms the fingerprint:
+    // that, not this download, is what establishes the trust.
+    public static async Task<X509Certificate2> FetchServerRootCaAsync(Uri server, CancellationToken ct = default)
+    {
+        X509Certificate2? presented = null;
+        X509Certificate2[] sentChain = [];
+        var handler = new SocketsHttpHandler
+        {
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                // Any certificate is accepted for this single request, without the
+                // key; it is kept for the check below
+                RemoteCertificateValidationCallback = (_, cert, chain, _) =>
+                {
+                    if (cert != null) presented = new X509Certificate2(cert);
+                    if (chain != null) sentChain = chain.ChainElements.Select(e => new X509Certificate2(e.Certificate)).ToArray();
+                    return true;
+                },
+            },
+            ConnectTimeout = TimeSpan.FromSeconds(8),
+        };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        var uri = new Uri(server, "/fog/management/other/ca.cert.der");
+        byte[] der;
+        try
+        {
+            using var resp = await client.GetAsync(uri, ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new FogApiException($"The server did not give its certificate authority (error {(int)resp.StatusCode} on {uri.AbsolutePath})");
+            der = await resp.Content.ReadAsByteArrayAsync(ct);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new FogApiException("Cannot reach the FOG server: " + e.Message);
+        }
+        X509Certificate2 ca;
+        try { ca = X509CertificateLoader.LoadCertificate(der); }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            throw new FogApiException("The file given by the server is not a certificate");
+        }
+        if (presented == null)
+            throw new FogApiException("The server did not present a certificate");
+        using var check = new X509Chain();
+        check.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        check.ChainPolicy.CustomTrustStore.Add(ca);
+        check.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        foreach (var c in sentChain) check.ChainPolicy.ExtraStore.Add(c);
+        if (!check.Build(presented))
+            throw new FogApiException("The server's own certificate is not signed by the authority it gives: do not trust this server");
+        if (!presented.MatchesHostname(server.Host))
+            throw new FogApiException($"The server's certificate is not made for “{server.Host}”: use the address the FOG server was installed with");
+        return ca;
     }
 
     // Progress of a shrunk copy (fogx-shrink), published by the FOG server under
@@ -292,6 +432,12 @@ public sealed class FogClient : IDisposable
         try
         {
             resp = await http.SendAsync(req, ct);
+        }
+        catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
+        {
+            // Server certificate refused: authority of another server, or server reinstalled
+            throw new FogApiException("The server's certificate does not match the authority saved for this server. "
+                                      + "If the FOG server was reinstalled, use “Get from server” in Settings and compare the fingerprint");
         }
         catch (HttpRequestException e)
         {

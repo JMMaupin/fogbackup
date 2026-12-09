@@ -100,6 +100,16 @@ static class DemoScreenshots
                 if (other.FindName(box) is CheckBox c) c.IsChecked = true;
             await Shot("restore-other-new-disk");
         }
+        // PC unknown to FOG, spotted by the proxy (0.8.0)
+        await Scene(new("other"), "restoreother");
+        if (w.Host.Content is FrameworkElement fresh && fresh.FindName("NewPcButton") is Button newPc)
+        {
+            newPc.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Settle(1500);
+            if (fresh.FindName("UnknownList") is ListBox seen && seen.Items.Count > 0) seen.SelectedIndex = 0;
+            await Settle(500);
+            await Shot("restore-other-new-pc");
+        }
         await Scene(new("backups"), "backups");
         await Shot("backups");
         await Scene(new("pcs"), "pcs");

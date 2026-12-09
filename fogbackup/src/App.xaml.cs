@@ -31,11 +31,11 @@ public partial class App : Application
             string result;
             try
             {
-                var s = Settings.Load();
+                var s = Settings.Load().Current;
                 // Server or root authority not set: say so rather than fail on an empty address
                 if (!s.HasServer) throw new InvalidOperationException(Settings.ServerNotSet);
                 if (!s.HasRootCa) throw new InvalidOperationException(Settings.RootCaNotSet);
-                using var fog = new FogClient(new Uri(s.Server), s.ReadToken(), s.LoadRootCa());
+                using var fog = new FogClient(new Uri(s.Url), s.ReadToken(), s.LoadRootCa());
                 // Task.Run: no blocking wait on the UI thread
                 result = "OK " + Task.Run(() => fog.GetServerVersionAsync()).GetAwaiter().GetResult()
                          + (s.ReadToken() is null ? " (no access key)" : " (access key found)");
@@ -59,6 +59,24 @@ public partial class App : Application
                 result = "ERROR " + ex.Message;
             }
             File.WriteAllText(e.Args[1], result);
+            Shutdown(0);
+            return;
+        }
+        // "--fetch-ca <address> file.txt": authority published by a server, with
+        // its fingerprint (what "Get from server" shows), nothing saved
+        if (e.Args.Length == 3 && e.Args[0] == "--fetch-ca")
+        {
+            string result;
+            try
+            {
+                var ca = Task.Run(() => FogClient.FetchServerRootCaAsync(new Uri(e.Args[1]))).GetAwaiter().GetResult();
+                result = $"OK {ca.Subject}\nSHA-256 {Settings.Fingerprint(ca)}";
+            }
+            catch (Exception ex)
+            {
+                result = "ERROR " + ex.Message;
+            }
+            File.WriteAllText(e.Args[2], result);
             Shutdown(0);
             return;
         }

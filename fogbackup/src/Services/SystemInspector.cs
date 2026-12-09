@@ -34,6 +34,7 @@ public static class SystemInspector
             CheckHibernation(),
             CheckNetworkCable(),
             CheckNetworkBootEntry(),
+            CheckBootOrder(),
             DisplayInspector.Check(),
         };
         return new PcInfo(
@@ -288,6 +289,65 @@ public static class SystemInspector
     // Identifier of the firmware's IPv4 entry, or null
     public static string? FindNetworkBootEntry(out string? error)
     {
+        var entries = ReadFirmwareEntries(out error);
+        // The IPv4 network entry has "IPV4" or "IP4" in its description
+        // ("Network Boot-IPV4: <MAC>" on an Acer, "IPV4 Network" on an HP,
+        // "UEFI: PXE IP4 Intel(R) Ethernet..." on an ASUS).
+        return entries?.FirstOrDefault(e => e.Lines.Any(l => Ipv4Entry.IsMatch(l))).Id;
+    }
+
+    // Network start entry (IPv4 or IPv6, PXE)
+    static readonly System.Text.RegularExpressions.Regex NetworkEntry =
+        new(@"(IPV?[46]|PXE|Network)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // Firmware boot order: a network entry placed before Windows Boot Manager
+    // makes the PC try the network at every start. With the PXE filter of the
+    // proxy, a PC without a task is no longer served there: it waits 30 s to
+    // 1 min before going on to Windows. Nothing blocking.
+    static ReadinessCheck CheckBootOrder()
+    {
+        const string title = "Windows first in the boot order";
+        var entries = ReadFirmwareEntries(out var error);
+        if (entries == null) return new("bootorder", title, CheckState.Unknown, error);
+        var order = DisplayOrder(entries);
+        var windows = order.IndexOf("{bootmgr}");
+        var network = order.FindIndex(id => entries.FirstOrDefault(e => e.Id == id).Lines?.Any(l => NetworkEntry.IsMatch(l)) == true);
+        if (windows < 0 || network < 0 || windows < network)
+            return new("bootorder", title, CheckState.Ok);
+        return new("bootorder", title, CheckState.Warning,
+            "The network start comes before Windows: each start waits up to a minute for the network. "
+            + "Put Windows Boot Manager first in the BIOS boot order (backups do not need the network first)");
+    }
+
+    // displayorder identifiers of the firmware boot manager: first "{…}"
+    // value of the {fwbootmgr} block, then the lines that hold only an
+    // identifier. The keys are translated: they are not read.
+    static List<string> DisplayOrder(List<(string Id, List<string> Lines)> entries)
+    {
+        var fw = entries.FirstOrDefault(e => e.Id == "{fwbootmgr}");
+        var order = new List<string>();
+        if (fw.Lines == null) return order;
+        foreach (var line in fw.Lines)
+        {
+            var brace = line.IndexOf('{');
+            if (order.Count == 0)
+            {
+                if (brace > 0) order.Add(line[brace..].Trim());
+                continue;
+            }
+            if (brace == 0) order.Add(line.Trim());
+            else break;
+        }
+        return order;
+    }
+
+    // Blocks of "bcdedit /enum firmware": identifier {…} and the lines that
+    // follow. One block: title, line of dashes, then "key value". The keys are
+    // translated ("identifier" in English, "identificateur" in French,
+    // "Bezeichner" in German): they are not relied upon. The first line after
+    // the dashes always holds the identifier. null if bcdedit fails.
+    static List<(string Id, List<string> Lines)>? ReadFirmwareEntries(out string? error)
+    {
         error = null;
         try
         {
@@ -306,14 +366,7 @@ public static class SystemInspector
                 error = "Needs administrator rights";
                 return null;
             }
-            // One block per entry: title, line of dashes, then "key value". The
-            // keys are translated ("identifier" in English, "identificateur" in
-            // French, "Bezeichner" in German): they are not relied upon. The
-            // first line after the dashes always holds the identifier {…}; the
-            // IPv4 network entry has "IPV4" or "IP4" in its description
-            // ("Network Boot-IPV4: <MAC>" on an Acer, "IPV4 Network" on an HP,
-            // "UEFI: PXE IP4 Intel(R) Ethernet..." on an ASUS).
-            string? id = null;
+            var entries = new List<(string Id, List<string> Lines)>();
             var afterDashes = false;
             foreach (var raw in text.Split('\n'))
             {
@@ -321,25 +374,50 @@ public static class SystemInspector
                 if (line.Length > 0 && line.All(c => c == '-'))
                 {
                     afterDashes = true;
-                    id = null;
                     continue;
                 }
                 if (afterDashes && line.Length > 0)
                 {
                     afterDashes = false;
                     var brace = line.IndexOf('{');
-                    id = brace >= 0 ? line[brace..].Trim() : null;
+                    entries.Add((brace >= 0 ? line[brace..].Trim() : "", []));
                     continue;
                 }
-                if (id != null && Ipv4Entry.IsMatch(line))
-                    return id;
+                if (entries.Count > 0 && line.Length > 0) entries[^1].Lines.Add(line);
             }
-            return null;
+            return entries;
         }
         catch (Exception e)
         {
             error = e.Message;
             return null;
         }
+    }
+
+    // ------------------------------------------------------------ network adapters
+
+    // MAC addresses of the Ethernet adapters built into the PC (PCI bus),
+    // plugged in or not. USB adapters (dock, dongle) are left out: they move
+    // from one PC to another, and FOG would then mistake one PC for another.
+    public static IReadOnlyList<(string Mac, string Name)> BuiltInEthernet()
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            using var s = new ManagementObjectSearcher(
+                "SELECT MACAddress, Name, PNPDeviceID FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE AND AdapterTypeId = 0");
+            foreach (ManagementObject o in s.Get())
+            {
+                var mac = (o["MACAddress"] as string)?.ToLowerInvariant();
+                var pnp = o["PNPDeviceID"] as string ?? "";
+                var name = o["Name"] as string ?? "";
+                if (mac == null || !pnp.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)) continue;
+                if (name.Contains("Wi-Fi", StringComparison.OrdinalIgnoreCase) || name.Contains("Wireless", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("802.11", StringComparison.OrdinalIgnoreCase)) continue;
+                list.Add((mac, name));
+            }
+        }
+        catch (ManagementException) { }
+        return list;
     }
 }

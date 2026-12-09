@@ -7,11 +7,44 @@ namespace FogBackup.Services;
 
 public enum SecureBootStatus { Off, Trusted, Pending, NotTrusted }
 
+public enum ServerHealth { Checking, Connected, NoKey, KeyRefused, Unreachable }
+
+// State of a FOG server from the settings, as seen from this PC
+public sealed record ServerState(ServerProfile Profile, ServerHealth Health, string Detail = "")
+{
+    public string Label => Health switch
+    {
+        ServerHealth.Checking => "checking…",
+        ServerHealth.Connected => "connected",
+        ServerHealth.NoKey => "no access key",
+        ServerHealth.KeyRefused => "access key refused",
+        _ => "unreachable",
+    };
+}
+
+// Task (or Secure Boot enrolment) of this PC found on another server than the
+// chosen one: two proxies would answer the same PC, the first one would win
+public sealed record TaskElsewhere(ServerProfile Profile, PxeEntry Entry);
+
 // State shared by the screens: the PC as read, the connection to FOG, the host
 // and the backups of this PC. Reloaded by RefreshAsync (at startup and on demand).
 public sealed class AppState : IDisposable
 {
     public Settings Settings { get; private set; } = Demo.On ? Demo.Settings() : Settings.Load();
+
+    // Server chosen for backups and restores
+    public ServerProfile Server => Settings.Current;
+
+    // State of each server from the settings (left bar), reloaded by RefreshAsync
+    public IReadOnlyList<ServerState> Servers { get; private set; } = [];
+
+    // Another server chosen (left bar): saved, then everything is reloaded
+    public Task SelectServerAsync(string name)
+    {
+        Settings.Selected = name;
+        Settings.Save();
+        return RefreshAsync();
+    }
 
     // Settings saved by the Settings screen
     public Task ApplySettingsAsync(Settings s)
@@ -40,12 +73,12 @@ public sealed class AppState : IDisposable
         Pc = Demo.On ? Demo.Pc() : await Task.Run(SystemInspector.Inspect);
         // Wired card on the FOG server's network: that is the one that will boot
         // from the network (FOG's proxy DHCP only answers on that network)
-        serverIp = Demo.On ? Demo.ServerAddress : await Task.Run(() => ResolveServer(Settings.Server));
+        serverIp = Demo.On ? Demo.ServerAddress : await Task.Run(() => ResolveServer(Server.Url));
         var wired = WiredNics().ToList();
         fogNic = serverIp == null ? null : wired.FirstOrDefault(n => AddressOn(n, serverIp) != null);
         PrimaryMac = Demo.On ? Demo.Mac : MacOf(fogNic ?? wired.FirstOrDefault());
 
-        var token = Demo.On ? Demo.AccessKey : Settings.ReadToken();
+        var token = Demo.On ? Demo.AccessKey : Server.ReadToken();
         HasAccessKey = token != null;
         Fog?.Dispose();
         ServerError = null;
@@ -54,17 +87,18 @@ public sealed class AppState : IDisposable
         LastTask = null;
         // Server or root authority not set (built without them and not yet
         // entered in Settings): no connection attempt, a clear state instead
-        if (!Demo.On && (!Settings.HasServer || !Settings.HasRootCa))
+        if (!Demo.On && (!Server.HasServer || !Server.HasRootCa))
         {
             Fog = null;
             ServerVersion = null;
-            ServerError = !Settings.HasServer ? Settings.ServerNotSet : Settings.RootCaNotSet;
+            ServerError = !Server.HasServer ? Settings.ServerNotSet : Settings.RootCaNotSet;
             Changed?.Invoke();
+            _ = RefreshServersAsync();
             return;
         }
         try
         {
-            Fog = Demo.On ? Demo.Client(token) : new FogClient(new Uri(Settings.Server), token, Settings.LoadRootCa());
+            Fog = Demo.On ? Demo.Client(token) : new FogClient(new Uri(Server.Url), token, Server.LoadRootCa());
             ServerVersion = await Fog.GetServerVersionAsync();
             if (HasAccessKey && PrimaryMac != null)
             {
@@ -89,11 +123,97 @@ public sealed class AppState : IDisposable
         {
             ServerError = e.Message;
         }
-        catch (Exception e) when (e is UriFormatException or System.Security.Cryptography.CryptographicException)
+        catch (Exception e) when (e is UriFormatException or System.Security.Cryptography.CryptographicException or InvalidOperationException)
         {
             ServerError = "Invalid server address or certificate: " + e.Message;
         }
         Changed?.Invoke();
+        // In the background: a server that is off (8 s wait) does not delay the screen
+        _ = RefreshServersAsync();
+    }
+
+    // ------------------------------------------------------------ several servers
+
+    // State of every server from the settings, in parallel (a server that is
+    // off does not delay the others; it blocks nothing)
+    async Task RefreshServersAsync()
+    {
+        var profiles = Settings.Servers.ToList();
+        Servers = profiles.Select(p => new ServerState(p, ServerHealth.Checking)).ToList();
+        Changed?.Invoke();
+        try { Servers = await Task.WhenAll(profiles.Select(CheckServerAsync)); }
+        catch (Exception e) { Servers = profiles.Select(p => new ServerState(p, ServerHealth.Unreachable, e.Message)).ToList(); }
+        Changed?.Invoke();
+    }
+
+    async Task<ServerState> CheckServerAsync(ServerProfile p)
+    {
+        // Chosen server: already read by RefreshAsync
+        if (p == Server)
+            return ServerError != null ? new(p, ServerError.Contains("refused") ? ServerHealth.KeyRefused : ServerHealth.Unreachable, ServerError)
+                 : !HasAccessKey ? new(p, ServerHealth.NoKey)
+                 : new(p, ServerHealth.Connected, $"FOG {ServerVersion}");
+        if (Demo.On) return new(p, ServerHealth.Connected, "FOG 1.6.1");
+        if (!p.HasServer) return new(p, ServerHealth.Unreachable, Settings.ServerNotSet);
+        try
+        {
+            using var fog = ClientFor(p);
+            var version = await fog.GetServerVersionAsync();
+            if (p.ReadToken() == null) return new(p, ServerHealth.NoKey, $"FOG {version}");
+            await fog.CheckAccessKeyAsync();
+            return new(p, ServerHealth.Connected, $"FOG {version}");
+        }
+        catch (FogApiException e) when (e.Status == HttpStatusCode.Unauthorized)
+        {
+            return new(p, ServerHealth.KeyRefused, e.Message);
+        }
+        catch (Exception e) when (e is FogApiException or UriFormatException or InvalidOperationException
+                                    or System.Security.Cryptography.CryptographicException or TaskCanceledException)
+        {
+            return new(p, ServerHealth.Unreachable, e.Message);
+        }
+    }
+
+    // Client for a server from the settings (other than the chosen one), to dispose after use
+    public static FogClient ClientFor(ServerProfile p) =>
+        Demo.On ? Demo.Client(Demo.AccessKey) : new FogClient(new Uri(p.Url), p.ReadToken(), p.LoadRootCa());
+
+    // Guard before any task: does this PC already have a task (or a Secure Boot
+    // enrolment) on another server? Read from each reachable server's pxe.json,
+    // without the access key. An unreachable server blocks nothing.
+    // pcMacs: addresses of the target PC (by default, every wired card of this PC)
+    public async Task<TaskElsewhere?> FindTaskElsewhereAsync(IReadOnlyCollection<string>? pcMacs = null)
+    {
+        if (Demo.On) return null;
+        var macs = pcMacs?.Select(m => m.ToLowerInvariant()).ToHashSet() ?? AllWiredMacs().ToHashSet();
+        if (pcMacs == null && PrimaryMac != null) macs.Add(PrimaryMac);
+        var found = await Task.WhenAll(Settings.Servers.Where(p => p != Server && p.HasServer).Select(async p =>
+        {
+            try
+            {
+                using var fog = ClientFor(p);
+                var entry = (await fog.GetPxeProfilesAsync()).FirstOrDefault(e => e.IsPending && macs.Contains(e.Mac));
+                return entry == null ? null : new TaskElsewhere(p, entry);
+            }
+            catch (Exception e) when (e is FogApiException or UriFormatException or InvalidOperationException
+                                        or System.Security.Cryptography.CryptographicException or TaskCanceledException)
+            {
+                return null;
+            }
+        }));
+        return found.FirstOrDefault(f => f != null);
+    }
+
+    // Cancels on the other server the task found by FindTaskElsewhereAsync
+    // (its access key is needed)
+    public static async Task CancelElsewhereAsync(TaskElsewhere t)
+    {
+        if (t.Profile.ReadToken() == null)
+            throw new FogApiException($"No access key for {t.Profile.DisplayName}: cancel the task on that server");
+        using var fog = ClientFor(t.Profile);
+        var host = await fog.FindHostByMacAsync(t.Entry.Mac)
+                   ?? throw new FogApiException($"{t.Entry.Host} not found on {t.Profile.DisplayName}");
+        await fog.CancelHostTaskAsync(host.Id);
     }
 
     // Reloads only the last task (followed by the home screen, without reading the PC again)
@@ -130,6 +250,16 @@ public sealed class AppState : IDisposable
             && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+
+    // MAC addresses of every physical Ethernet card, plugged in or not (for the
+    // guard: a PC may start from another card than this one)
+    public static IEnumerable<string> AllWiredMacs() =>
+        NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
+                        && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
+                        && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
+                        && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase))
+            .Select(MacOf).OfType<string>().Distinct();
 
     static bool WifiUp() => NetworkInterface.GetAllNetworkInterfaces().Any(n =>
         n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 && n.OperationalStatus == OperationalStatus.Up);

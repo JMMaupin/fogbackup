@@ -13,6 +13,7 @@
 #   /usr/local/sbin/fogx-events           fogx-events.py, fogx-events.timer (15 s)
 #   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, /etc/cron.d/fogx-clear-wipe
 #   /usr/local/sbin/fogx-proxy-check      fogx-proxy-check.py, fogx-proxy-check.timer (1 h)
+#   /usr/local/bin/fogx-fingerprint       fogx-fingerprint.sh (any user)
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
 #   /etc/fogx/pxe-hosts                   created empty, then kept by fogx-pxe-sync
@@ -198,6 +199,7 @@ install_file "$HERE/fogx-pxe-sync.sh" "$SBIN/fogx-pxe-sync" 755
 install_file "$HERE/fogx-events.py" "$SBIN/fogx-events" 755
 install_file "$HERE/fogx-clear-wipe.sh" "$SBIN/fogx-clear-wipe" 755
 install_file "$HERE/fogx-proxy-check.py" "$SBIN/fogx-proxy-check" 755
+install_file "$HERE/fogx-fingerprint.sh" /usr/local/bin/fogx-fingerprint 755
 
 # ---------------------------------------------------------------- web status
 say "State files for FogBackup: $STATUS_DIR"
@@ -269,6 +271,15 @@ case $check_rc in
     2) warn "another server answers network boot for unknown PCs: with several FOG servers on one LAN, every one must have PXE_FILTER=tasks (see $STATUS_DIR/proxies.json)" ;;
     *) warn "the check could not run (see above); it runs again every hour" ;;
 esac
+
+# ---------------------------------------------------------------- authority
+# FogBackup ("Get from server") shows this fingerprint before trusting the server
+say "Root authority of this server (compare with FogBackup)"
+if fp_out=$(/usr/local/bin/fogx-fingerprint 2>&1); then
+    while IFS= read -r line; do info "$line"; done <<<"$fp_out"
+else
+    warn "$fp_out"
+fi
 
 # ---------------------------------------------------------------- cron
 say "Safeguard for single-use host arguments: $CRON_FILE"

@@ -49,7 +49,9 @@ public partial class HomeView : UserControl
             SetOutcome("#FFF4CE", "#7A4B00", "");
             OutcomeTitle.Text = $"A {kind} is waiting for this PC";
             OutcomeText.Text = t.StateId == FogTask.Queued
-                ? $"Windows started without going through the network, so the {kind} has not happened yet. Restart now to do it, or cancel it."
+                ? $"Windows started without going through the network, so the {kind} has not happened yet. Restart now to do it, or cancel it. "
+                  + "If this happens again, the firmware ignores the one-time network start: turn off “Legacy Support” (CSM) in the BIOS, "
+                  + "or press F12 at the maker's logo and choose IPv4."
                 : $"The FOG server still shows this {kind} as running, but Windows is running. Cancel it if it is stuck.";
             OutcomeRetry.Visibility = t.StateId == FogTask.Queued ? Visibility.Visible : Visibility.Collapsed;
             OutcomeCancel.Visibility = Visibility.Visible;
