@@ -267,7 +267,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            RestoreOtherView.PreselectHost = e.Pc.Length > 0 ? e.Pc : null;
+            // The PC's name on that server (a PC can have another name elsewhere)
+            var pc = state.Catalog.Find(e.Name)?.Owner ?? e.Owner;
+            RestoreOtherView.PreselectHost = pc?.NameOn(p) ?? (e.Pc.Length > 0 ? e.Pc : null);
             Navigate("restoreother");
         }
     }

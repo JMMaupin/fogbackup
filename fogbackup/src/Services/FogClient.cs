@@ -17,7 +17,8 @@ public sealed class FogApiException(string message, HttpStatusCode? status = nul
 
 // SbEnrollVia: Secure Boot enrolment state kept by FOG (empty, "mok-pending"
 // waiting for the blue screen, "mok" confirmed by a human, "db", "trusted")
-public sealed record FogHost(int Id, string Name, int? ImageId, string KernelArgs, string SbEnrollVia = "")
+// Mac: primary MAC address (primac), lower case; empty if FOG has none
+public sealed record FogHost(int Id, string Name, int? ImageId, string KernelArgs, string SbEnrollVia = "", string Mac = "")
 {
     public bool TrustsFog => SbEnrollVia is "mok" or "db" or "trusted";
 }
@@ -639,7 +640,7 @@ public sealed class FogClient : IDisposable
 
     static FogHost ToHost(JsonNode o) =>
         new(Int(o["id"]), Str(o["name"]), o["imageID"] is null ? null : Int(o["imageID"]), Str(o["kernelArgs"]),
-            Str(o["sbenrollvia"]).ToLowerInvariant());
+            Str(o["sbenrollvia"]).ToLowerInvariant(), Str(o["primac"]).Trim().ToLowerInvariant());
 
     static FogImage ToImage(JsonNode o) => new(
         Int(o["id"]), Str(o["name"]), Str(o["path"]), Str(o["description"]),

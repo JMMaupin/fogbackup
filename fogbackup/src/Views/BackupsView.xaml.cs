@@ -13,7 +13,9 @@ public partial class BackupsView : UserControl
 {
     // Filter kept during the session: 0 All, 1 By PC, 2 This PC
     static int filter = 2;
-    static string? pcFilter;
+    static string? pcFilter;   // PcIdentity.Key (MAC address) of the PC chosen in "By PC"
+
+    sealed record PcItem(string Key, string Label);
 
     readonly AppState state;
     readonly Action<string> navigate;
@@ -57,7 +59,7 @@ public partial class BackupsView : UserControl
         var all = state.Catalog.Entries;
         return filter switch
         {
-            1 when pcFilter != null => all.Where(e => e.Pc.Equals(pcFilter, StringComparison.OrdinalIgnoreCase)).ToList(),
+            1 when pcFilter != null => all.Where(e => e.PcKey.Equals(pcFilter, StringComparison.OrdinalIgnoreCase)).ToList(),
             2 => all.Where(e => e.IsThisPc).ToList(),
             _ => all.ToList(),
         };
@@ -67,9 +69,12 @@ public partial class BackupsView : UserControl
     {
         var cat = state.Catalog;
         var servers = cat.Servers;
-        var pcs = cat.Entries.Select(e => e.Pc).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p).ToList();
-        if (filter == 1 && (pcFilter == null || !pcs.Contains(pcFilter, StringComparer.OrdinalIgnoreCase)))
-            pcFilter = pcs.FirstOrDefault(p => cat.Entries.Any(e => e.IsThisPc && e.Pc == p)) ?? pcs.FirstOrDefault();
+        // A PC = a MAC address: its names on the other servers in brackets
+        var pcs = cat.Entries.Select(e => e.Owner).OfType<PcIdentity>().DistinctBy(o => o.Key)
+            .Select(o => new PcItem(o.Key, o.Names.Count > 1 ? $"{o.Name} (also {string.Join(", ", o.Names.Where(n => !n.Equals(o.Name, StringComparison.OrdinalIgnoreCase)))})" : o.Name))
+            .OrderBy(p => p.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        if (filter == 1 && (pcFilter == null || !pcs.Any(p => p.Key.Equals(pcFilter, StringComparison.OrdinalIgnoreCase))))
+            pcFilter = pcs.FirstOrDefault(p => cat.Entries.Any(e => e.IsThisPc && e.PcKey == p.Key))?.Key ?? pcs.FirstOrDefault()?.Key;
         var list = Filtered();
         var trashCount = servers.Sum(s => s.Trash.Items.Count);
 
@@ -102,16 +107,16 @@ public partial class BackupsView : UserControl
             Rows.Children.Add(Row(e, servers));
     }
 
-    void RenderFilters(IReadOnlyList<string> pcs)
+    void RenderFilters(IReadOnlyList<PcItem> pcs)
     {
         Filters.Children.Clear();
         Filters.Children.Add(Ui.Segmented(["All", "By PC", "This PC"], filter, i => { filter = i; shown = ""; Render(); }, "Show"));
         if (filter != 1 || pcs.Count == 0) return;
-        var box = new ComboBox { ItemsSource = pcs, SelectedItem = pcFilter, MinWidth = 200, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var box = new ComboBox { ItemsSource = pcs, DisplayMemberPath = nameof(PcItem.Label), SelectedItem = pcs.FirstOrDefault(p => p.Key == pcFilter), MinWidth = 200, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         System.Windows.Automation.AutomationProperties.SetName(box, "PC");
         box.SelectionChanged += (_, _) =>
         {
-            pcFilter = box.SelectedItem as string;
+            pcFilter = (box.SelectedItem as PcItem)?.Key;
             shown = "";
             Render();
         };

@@ -305,6 +305,7 @@ public static class Demo
         static JsonNode HostJson(Host h) => new JsonObject
         {
             ["id"] = h.Id, ["name"] = h.Name, ["imageID"] = h.ImageId, ["kernelArgs"] = h.KernelArgs, ["sbenrollvia"] = h.SbEnrollVia,
+            ["primac"] = h.Mac,
         };
 
         static JsonNode ImageJson(Image i) => new JsonObject

@@ -22,12 +22,35 @@ public sealed record ServerCell(ServerProfile Server, Presence State, FogImage? 
     };
 }
 
+// A PC, all servers together: recognised by its primary MAC address (0.11.2),
+// not by its name. The same PC can carry a different name on each server
+// (record created by hand on one, by FogBackup on the other).
+public sealed class PcIdentity
+{
+    public required string Key { get; init; }          // MAC, or "name:<name>" for a record without a MAC
+    public string Mac { get; init; } = "";
+    public List<(ServerData Server, FogHost Host)> Hosts { get; } = [];
+    public string Name { get; set; } = "";              // name on the selected server, otherwise the first one
+
+    public IReadOnlyList<string> Names =>
+        Hosts.Select(h => h.Host.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    public string? NameOn(ServerProfile p) => Hosts.FirstOrDefault(h => h.Server.Profile == p).Host?.Name;
+
+    // "office-pc on Office · desk-pc on Travel" when the names differ
+    public string? OtherNames => Names.Count < 2 ? null
+        : string.Join(" · ", Hosts.Where(h => !h.Host.Name.Equals(Name, StringComparison.OrdinalIgnoreCase))
+                                  .Select(h => $"{h.Host.Name} on {h.Server.Profile.DisplayName}"));
+}
+
 // A backup, all servers together (same image name = same backup: a copy keeps
 // the name of the original)
 public sealed class BackupEntry
 {
     public required string Name { get; init; }
-    public string Pc { get; set; } = "";
+    public PcIdentity? Owner { get; set; }
+    public string Pc => Owner?.Name ?? "";
+    public string PcKey => Owner?.Key ?? "";
     public DateTime? Created { get; set; }
     public long Size { get; set; }
     public string Description { get; set; } = "";
@@ -102,6 +125,7 @@ public sealed class Catalog : IDisposable
 
     public IReadOnlyList<ServerData> Servers { get; private set; } = [];
     public IReadOnlyList<BackupEntry> Entries { get; private set; } = [];
+    public IReadOnlyList<PcIdentity> Pcs { get; private set; } = [];
     public DateTime LoadedAt { get; private set; } = DateTime.MinValue;
 
     public event Action? Changed;
@@ -278,17 +302,37 @@ public sealed class Catalog : IDisposable
             }
         }
 
-        var thisPc = new[] { state.Host?.Name, state.Pc is { } pc ? Operations.FogHostName(pc.ComputerName) : null }
+        // PC: one host record per server, grouped by MAC address
+        var pcs = new Dictionary<string, PcIdentity>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in data)
+            foreach (var h in s.Hosts)
+            {
+                var key = h.Mac.Length > 0 ? h.Mac : "name:" + h.Name.ToLowerInvariant();
+                if (!pcs.TryGetValue(key, out var pc))
+                    pcs[key] = pc = new PcIdentity { Key = key, Mac = h.Mac };
+                pc.Hosts.Add((s, h));
+            }
+        foreach (var pc in pcs.Values)
+            pc.Name = pc.NameOn(state.Server) ?? pc.Hosts[0].Host.Name;
+        Pcs = pcs.Values.ToList();
+
+        var thisMac = state.PrimaryMac;
+        var thisNames = new[] { state.Host?.Name, state.Pc is { } me ? Operations.FogHostName(me.ComputerName) : null }
             .Where(n => !string.IsNullOrEmpty(n)).ToList();
         foreach (var e in byName.Values)
         {
             foreach (var s in data)
                 e.Cells.Add(CellOf(e.Name, s));
-            e.Pc = OwnerOf(e.Name, data, byName);
-            e.IsThisPc = e.Pc.Length > 0 && thisPc.Any(n => n!.Equals(e.Pc, StringComparison.OrdinalIgnoreCase));
+            e.Owner = OwnerOf(e.Name, data, byName);
+            e.IsThisPc = e.Owner is { } o
+                         && (thisMac != null && o.Mac.Equals(thisMac, StringComparison.OrdinalIgnoreCase)
+                             || o.Mac.Length == 0 && o.Names.Any(n => thisNames.Contains(n, StringComparer.OrdinalIgnoreCase)));
         }
         return byName.Values.OrderByDescending(e => e.Created ?? DateTime.MinValue).ThenBy(e => e.Name).ToList();
     }
+
+    PcIdentity? PcOf(ServerProfile p, int hostId) =>
+        Pcs.FirstOrDefault(pc => pc.Hosts.Any(h => h.Server.Profile == p && h.Host.Id == hostId));
 
     ServerCell CellOf(string name, ServerData s)
     {
@@ -315,26 +359,26 @@ public sealed class Catalog : IDisposable
                              : new(s.Profile, Presence.Missing, null, null, null);
     }
 
-    // PC of a backup: the longest host name that prefixes its name, on any
-    // server; otherwise the PC whose task used it; a "-small" copy follows its
-    // original backup
-    static string OwnerOf(string name, IReadOnlyList<ServerData> data, Dictionary<string, BackupEntry> all)
+    // PC of a backup: the one with a name (on any server) that prefixes its
+    // name, the longest one winning; otherwise the PC whose task used it; a
+    // "-small" copy follows its original backup
+    PcIdentity? OwnerOf(string name, IReadOnlyList<ServerData> data, Dictionary<string, BackupEntry> all)
     {
-        var host = data.SelectMany(s => s.Hosts).Select(h => h.Name)
-            .Where(h => name.StartsWith(h + "-", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(h => h.Length).FirstOrDefault();
-        if (host != null) return host;
+        var byPrefix = Pcs.SelectMany(pc => pc.Names.Select(n => (pc, n)))
+            .Where(x => name.StartsWith(x.n + "-", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.n.Length).FirstOrDefault();
+        if (byPrefix.pc != null) return byPrefix.pc;
         foreach (var s in data)
         {
             var img = s.Images.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (img == null) continue;
             var t = s.Tasks.FirstOrDefault(t => t.ImageId == img.Id);
-            if (t != null && s.Hosts.FirstOrDefault(h => h.Id == t.HostId) is { } h) return h.Name;
+            if (t != null && PcOf(s.Profile, t.HostId) is { } pc) return pc;
         }
         if (name.EndsWith("-small", StringComparison.OrdinalIgnoreCase)
             && all.ContainsKey(name[..^"-small".Length]))
             return OwnerOf(name[..^"-small".Length], data, all);
-        return "";
+        return null;
     }
 
     // ------------------------------------------------------------ queries
@@ -353,7 +397,7 @@ public sealed class Catalog : IDisposable
 
     // Most recent backup of its PC on this server?
     public bool IsNewestOn(BackupEntry e, ServerProfile p) =>
-        e.Pc.Length > 0 && !Entries.Any(x => x != e && x.Pc.Equals(e.Pc, StringComparison.OrdinalIgnoreCase)
+        e.Owner != null && !Entries.Any(x => x != e && x.PcKey == e.PcKey
                                              && x.On(p)?.State == Presence.Stored
                                              && (x.Created ?? DateTime.MinValue) > (e.Created ?? DateTime.MinValue));
 

@@ -13,9 +13,6 @@ namespace FogBackup.Views;
 // restore screen.
 public partial class PcsView : UserControl
 {
-    // A PC: its name, its host records per server
-    sealed record PcData(string Name, List<(ServerData Server, FogHost Host)> Hosts);
-
     readonly AppState state;
     readonly Action<string> navigate;
     IDisposable? watch;
@@ -54,17 +51,16 @@ public partial class PcsView : UserControl
     {
         var cat = state.Catalog;
         var online = cat.Servers.Where(s => s.Online).ToList();
-        var pcs = online.SelectMany(s => s.Hosts.Select(h => (Server: s, Host: h)))
-            .GroupBy(x => x.Host.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new PcData(g.First().Host.Name, g.ToList())).ToList();
+        // A PC = a MAC address (Catalog), whatever its name on each server
+        var pcs = cat.Pcs;
         // Visible backups: everything except what is only left in a trash
         var entries = cat.Entries.Where(e => e.Cells.Any(c => c.State is not (Presence.Missing or Presence.InTrash or Presence.Offline))).ToList();
-        var orphans = entries.Where(e => e.Pc.Length == 0 || !pcs.Any(p => p.Name.Equals(e.Pc, StringComparison.OrdinalIgnoreCase))).ToList();
+        var orphans = entries.Where(e => e.Owner == null).ToList();
 
         var key = $"{cat.LoadedAt == DateTime.MinValue}|{BackupDetailsWindow.SelectedName}|"
                   + string.Join(";", cat.Servers.Select(s => $"{s.Profile.DisplayName},{s.Online},{s.Error}"))
                   + string.Join(";", pcs.SelectMany(p => p.Hosts.Select(h => $"{h.Server.Profile.DisplayName}:{h.Host}")))
-                  + string.Join(";", entries.Select(e => e.Name + e.Pc + string.Join(",", e.Cells.Select(c => $"{c.State}{c.Copy?.Percent}"))))
+                  + string.Join(";", entries.Select(e => e.Name + e.PcKey + string.Join(",", e.Cells.Select(c => $"{c.State}{c.Copy?.Percent}"))))
                   + string.Join(";", online.SelectMany(s => s.Active.Select(t => $"{t.Id},{t.StateId},{t.Percent:0},{t.DataCopied},{t.TimeRemaining}")))
                   + string.Join(";", online.Select(s => s.Tasks.FirstOrDefault()?.Id));
         if (key == shown) return;
@@ -86,7 +82,7 @@ public partial class PcsView : UserControl
         Cards.Children.Clear();
         // PCs with an operation in progress first, then from most to least recently active
         var items = pcs.Select(p => (Pc: p, Running: Running(p), Last: LastTask(p),
-                                     Backups: entries.Where(e => e.Pc.Equals(p.Name, StringComparison.OrdinalIgnoreCase)).ToList()))
+                                     Backups: entries.Where(e => e.PcKey == p.Key).ToList()))
                        .OrderByDescending(x => x.Running != null)
                        .ThenByDescending(x => new[] { x.Last?.Task.Changed ?? DateTime.MinValue, x.Backups.FirstOrDefault()?.Created ?? DateTime.MinValue }.Max());
         foreach (var x in items)
@@ -106,23 +102,23 @@ public partial class PcsView : UserControl
     }
 
     // Task in progress of this PC, on any server
-    static (ServerData Server, FogTask Task)? Running(PcData p) =>
+    static (ServerData Server, FogTask Task)? Running(PcIdentity p) =>
         p.Hosts.SelectMany(h => h.Server.Active.Where(t => t.HostId == h.Host.Id).Select(t => (h.Server, Task: t)))
                .OrderByDescending(x => x.Task.Id).Cast<(ServerData, FogTask)?>().FirstOrDefault();
 
     // Last finished task of this PC, all servers together
-    static (ServerData Server, FogTask Task)? LastTask(PcData p) =>
+    static (ServerData Server, FogTask Task)? LastTask(PcIdentity p) =>
         p.Hosts.SelectMany(h => h.Server.Tasks.Where(t => t.HostId == h.Host.Id && !t.IsActive).Take(1).Select(t => (h.Server, Task: t)))
                .OrderByDescending(x => x.Task.Changed ?? DateTime.MinValue).Cast<(ServerData, FogTask)?>().FirstOrDefault();
 
     bool Several => state.Catalog.Servers.Count > 1;
 
-    FrameworkElement Card(PcData pc, (ServerData Server, FogTask Task)? running, (ServerData Server, FogTask Task)? last, List<BackupEntry> backups)
+    FrameworkElement Card(PcIdentity pc, (ServerData Server, FogTask Task)? running, (ServerData Server, FogTask Task)? last, List<BackupEntry> backups)
     {
         // Marks of the host: those of the selected server if it knows it, otherwise of the first one
         var h = (pc.Hosts.FirstOrDefault(x => x.Server.Profile == state.Server).Host) ?? pc.Hosts[0].Host;
-        var isThisPc = pc.Name.Equals(state.Host?.Name, StringComparison.OrdinalIgnoreCase)
-                       || state.Pc is { } me && pc.Name.Equals(Operations.FogHostName(me.ComputerName), StringComparison.OrdinalIgnoreCase);
+        var isThisPc = state.PrimaryMac is { } mac && pc.Mac.Equals(mac, StringComparison.OrdinalIgnoreCase)
+                       || pc.Mac.Length == 0 && pc.Name.Equals(state.Host?.Name, StringComparison.OrdinalIgnoreCase);
         var panel = new StackPanel();
 
         // Title: name, marks, state on the right
@@ -140,6 +136,13 @@ public partial class PcsView : UserControl
             name.Children.Add(Ui.Chip("Network start: " + profile, "#EDEDED", "#444444"));
         if (Several)
             name.Children.Add(Ui.Chip("Known to " + string.Join(", ", pc.Hosts.Select(x => x.Server.Profile.DisplayName)), "#F3F3F3", "#5F5F5F"));
+        // Same PC (same MAC address), another name on another server
+        if (pc.OtherNames is { } others)
+        {
+            var chip = Ui.Chip("Also named " + others, "#FFF4CE", "#7A4B00");
+            chip.ToolTip = $"Same network card ({pc.Mac}) on every server: one PC, named differently on each.";
+            name.Children.Add(chip);
+        }
         title.Children.Add(name);
         panel.Children.Add(title);
 
@@ -170,7 +173,7 @@ public partial class PcsView : UserControl
         restore.Click += (_, _) =>
         {
             if (isThisPc) { navigate("restore"); return; }
-            RestoreOtherView.PreselectHost = pc.Name;
+            RestoreOtherView.PreselectHost = pc.NameOn(state.Server) ?? pc.Name;
             navigate("restoreother");
         };
         panel.Children.Add(restore);
