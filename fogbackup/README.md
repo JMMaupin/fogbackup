@@ -260,7 +260,7 @@ server is not copied again: put it back instead.
   [../fos-extension/README.md](../fos-extension/README.md#copies-between-fog-servers-fogx-copy))
   copies the files from the source's storage (read-only NFS), reads every
   copy back and compares its SHA-256 with the original's, then replaces the
-  line with "Copied from <source> on <date>.". One copy at a time.
+  line with `Copied from <source> on <date>.`. One copy at a time.
 - **Nothing is overwritten**: a name already on the receiving server blocks
   (FogBackup), so does a folder already there (fogx-copy). The original is
   never modified.
