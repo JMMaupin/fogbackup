@@ -230,15 +230,15 @@ public partial class HomeView : UserControl
     {
         var (glyph, brush) = c.State switch
         {
-            CheckState.Ok => ("", Color.FromRgb(0x0F, 0x7B, 0x0F)),
-            CheckState.Warning => ("", Color.FromRgb(0x9D, 0x5D, 0x00)),
-            CheckState.Failed => ("", Color.FromRgb(0xC4, 0x2B, 0x1C)),
-            _ => ("", Color.FromRgb(0x80, 0x80, 0x80)),
+            CheckState.Ok => ("", (Brush)Application.Current.FindResource("OkBrush")),
+            CheckState.Warning => ("", (Brush)Application.Current.FindResource("WarnBrush")),
+            CheckState.Failed => ("", (Brush)Application.Current.FindResource("FailBrush")),
+            _ => ("", (Brush)Brushes.Gray),
         };
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 16, 4) };
         sp.Children.Add(new TextBlock
         {
-            FontFamily = new FontFamily("Segoe Fluent Icons"), Text = glyph, Foreground = new SolidColorBrush(brush),
+            FontFamily = new FontFamily("Segoe Fluent Icons"), Text = glyph, Foreground = brush,
             FontSize = 14, Margin = new Thickness(0, 2, 8, 0), VerticalAlignment = VerticalAlignment.Top,
         });
         var text = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap };
