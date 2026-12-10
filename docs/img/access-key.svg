@@ -61,7 +61,6 @@
   <rect x="267" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
   <path d="M269.5,204.5 L272,207 L277,201" stroke="#2f9e5b" stroke-width="2" fill="none"/>
   <rect x="306" y="198" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
-  <path d="M308.5,204.5 L311,207 L316,201" stroke="#2f9e5b" stroke-width="2" fill="none"/>
   <text x="46" y="235" class="t">Storage Groups</text>
   <rect x="150" y="224" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
   <path d="M152.5,230.5 L155,233 L160,227" stroke="#2f9e5b" stroke-width="2" fill="none"/>
@@ -76,7 +75,6 @@
   <rect x="228" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
   <rect x="267" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
   <rect x="306" y="250" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
-  <path d="M308.5,256.5 L311,259 L316,253" stroke="#2f9e5b" stroke-width="2" fill="none"/>
   <text x="46" y="288" class="xs">every other row: nothing ticked</text>
   <rect x="46" y="304" width="12" height="12" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.1"/>
   <text x="64" y="315" class="t">Administrator (full access)</text>

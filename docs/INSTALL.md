@@ -882,13 +882,13 @@ Administrator gives everything.
    | Area (row) | View | Create | Edit | Delete | Task |
    | --- | :---: | :---: | :---: | :---: | :---: |
    | Hosts | ✔ | ✔ | ✔ | | ✔ |
-   | Images | ✔ | ✔ | | ✔ | ✔ |
+   | Images | ✔ | ✔ | | ✔ | |
    | Storage Groups | ✔ | | | | |
-   | Tasks | ✔ | | | | ✔ |
+   | Tasks | ✔ | | | | |
 
    In FOG's own notation: `host.view`, `host.create`, `host.edit`,
-   `host.task`, `image.view`, `image.create`, `image.delete`, `image.task`,
-   `storagegroup.view`, `task.view`, `task.task`. **Update**.
+   `host.task`, `image.view`, `image.create`, `image.delete`,
+   `storagegroup.view`, `task.view`. **Update**.
 
    What each one is for:
    - *Hosts*: find the PC by its MAC address (the API's
@@ -910,14 +910,15 @@ Administrator gives everything.
      copy;
    - *Tasks*: follow the running tasks and their progress.
 
-   *Images → Task* and *Tasks → Task* are ticked as in the reference
-   installations; whether FogBackup really needs them is **(to be
-   checked)**: keep them for now.
+   *Images → Task* and *Tasks → Task* stay unticked: starting and
+   cancelling a backup or a restore go through *Hosts → Task* (checked
+   end to end, backup and restore queued then cancelled, with a role
+   without them).
 
 4. Tab **Task Types**: tick **Capture** and **Deploy**, the only two types
    FogBackup starts. Leave "All task types, including types added later"
    unticked. **Update**. FOG accepts a task only if the role allows its type
-   here *and* gives the Task permission of the previous step.
+   here *and* gives *Hosts → Task* in the previous step.
 
 #### Step 3: create the service account `fogbackup`
 

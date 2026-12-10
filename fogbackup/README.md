@@ -291,8 +291,9 @@ copies and the trash. Use the same fogx version on every server.
 
 FOG role `FogBackup` (permissions): `host.view`, `host.create`,
 `host.edit`, `host.task`, `image.view`, `image.create`, `image.delete`,
-`image.task`, `storagegroup.view`, `task.view`, `task.task`; task types
-Capture and Deploy. The MAC address lookup (`macaddressassociation`) falls
+`storagegroup.view`, `task.view`; task types Capture and Deploy (tasks are
+started and cancelled through `host.task`; `image.task` and `task.task`
+are not needed). The MAC address lookup (`macaddressassociation`) falls
 under `host.view`. `image.delete` removes the still-empty image of a
 cancelled backup, moves a backup to the trash (fogx-trash keeps its files
 30 days) and cancels or retries a copy; `image.create` also makes the

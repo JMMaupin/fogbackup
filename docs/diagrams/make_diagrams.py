@@ -355,7 +355,7 @@ def access_key():
     d.text(x + 24, y + 24, 'Role  FogBackup', cls='bt')
     d.text(x + 16, y + 44, 'Roles → Create New Role → Permissions', cls='s')
     cols = ['View', 'Create', 'Edit', 'Delete', 'Task']
-    rows = [('Hosts', [1, 1, 1, 0, 1]), ('Images', [1, 1, 0, 1, 1]), ('Storage Groups', [1, 0, 0, 0, 0]), ('Tasks', [1, 0, 0, 0, 1])]
+    rows = [('Hosts', [1, 1, 1, 0, 1]), ('Images', [1, 1, 0, 1, 0]), ('Storage Groups', [1, 0, 0, 0, 0]), ('Tasks', [1, 0, 0, 0, 0])]
     gx, gy = x + 120, y + 76
     for i, c in enumerate(cols):
         d.text(gx + i * 39 + 6, gy, c, cls='xs', anchor='middle')
