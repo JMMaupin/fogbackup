@@ -116,16 +116,7 @@ public sealed class AppState : IDisposable
                 Host = await Fog.FindHostByMacAsync(PrimaryMac);
                 if (Host != null)
                 {
-                    // Images of this PC: "<name>-os-…" (fogx), "<name>-osdata-…" (fogx with
-                    // data partitions) and "<name>-win-…" (C: only), <name> being
-                    // the FOG host name or the Windows one (images made by hand)
-                    var names = new[] { Host.Name, Operations.FogHostName(Pc.ComputerName) }.Distinct();
-                    Backups = (await Fog.ListImagesAsync())
-                        .Where(i => names.Any(n => i.Name.StartsWith(n + "-os-", StringComparison.OrdinalIgnoreCase)
-                                                   || i.Name.StartsWith(n + "-osdata-", StringComparison.OrdinalIgnoreCase)
-                                                   || i.Name.StartsWith(n + "-win-", StringComparison.OrdinalIgnoreCase)))
-                        .OrderByDescending(i => i.Created ?? DateTime.MinValue)
-                        .ToList();
+                    Backups = await ListBackupsAsync(Fog, Host);
                     LastTask = await LastImagingTaskAsync();
                 }
             }
@@ -203,6 +194,30 @@ public sealed class AppState : IDisposable
             catch (Exception e) when (e is FogApiException or System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException) { }
         }
         return null;
+    }
+
+    // Images of this PC on the selected server: "<name>-os-…" (fogx),
+    // "<name>-osdata-…" (fogx with data partitions) and "<name>-win-…" (C: only),
+    // <name> being the FOG host name or the Windows one (images made by hand)
+    async Task<IReadOnlyList<FogImage>> ListBackupsAsync(FogClient fog, FogHost host)
+    {
+        var names = new[] { host.Name, Pc is { } pc ? Operations.FogHostName(pc.ComputerName) : host.Name }.Distinct();
+        return (await fog.ListImagesAsync())
+            .Where(i => names.Any(n => i.Name.StartsWith(n + "-os-", StringComparison.OrdinalIgnoreCase)
+                                       || i.Name.StartsWith(n + "-osdata-", StringComparison.OrdinalIgnoreCase)
+                                       || i.Name.StartsWith(n + "-win-", StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(i => i.Created ?? DateTime.MinValue)
+            .ToList();
+    }
+
+    // Rereads this PC's backups (0.11.4): a copy or a put back from the trash
+    // creates an image record that the list read at start-up does not know;
+    // the Restore screen must see the server as it is
+    public async Task ReloadBackupsAsync()
+    {
+        if (Fog is not { } fog || Host is not { } host) return;
+        Backups = await ListBackupsAsync(fog, host);
+        Changed?.Invoke();
     }
 
     public static FogClient ClientFor(ServerProfile p) =>

@@ -262,6 +262,8 @@ public partial class MainWindow : Window
         if (p != state.Server) await SwitchServerAsync(p.DisplayName);
         if (e.IsThisPc)
         {
+            // List reread: the chosen backup may be newer than it
+            await state.ReloadBackupsAsync();
             RestoreView.Preselect = state.Catalog.Find(e.Name)?.On(p)?.Image?.Id;
             Navigate("restore");
         }

@@ -13,13 +13,29 @@ public partial class RestoreView : UserControl
     readonly AppState state;
     readonly Action<string> navigate;
     FogImage? chosen;
+    int? wanted;   // requested backup (Preselect), kept for the reread
 
     public RestoreView(AppState state, Action<string> navigate)
     {
         InitializeComponent();
         this.state = state;
         this.navigate = navigate;
+        wanted = Preselect;
+        Preselect = null;
         Render();
+        // List reread on opening (0.11.4): the one read at start-up may miss a
+        // copy or a put back made since
+        Loaded += async (_, _) =>
+        {
+            try { await state.ReloadBackupsAsync(); }
+            catch (Exception e) when (e is FogApiException or System.Net.Http.HttpRequestException or TaskCanceledException) { }
+            Render();
+            if (wanted is int id && chosen?.Id != id)
+                MessageBox.Show(Window.GetWindow(this)!,
+                    "The backup you chose is not in this PC's list on this server. Check the choice below before restoring.",
+                    "Restore", MessageBoxButton.OK, MessageBoxImage.Warning);
+            wanted = null;
+        };
     }
 
     void Render()
@@ -36,8 +52,8 @@ public partial class RestoreView : UserControl
         }
         ConfirmCard.Visibility = Visibility.Visible;
         SameDisk.Visibility = Visibility.Visible;
-        chosen = list.FirstOrDefault(b => b.Id == Preselect) ?? list[0];
-        Preselect = null;
+        // The requested backup (until the reread), else the current choice, else the newest
+        chosen = list.FirstOrDefault(b => b.Id == wanted) ?? list.FirstOrDefault(b => b.Id == chosen?.Id) ?? list[0];
         foreach (var b in list)
         {
             var rb = new RadioButton { GroupName = "backup", IsChecked = b == chosen, Margin = new Thickness(0, 4, 0, 4) };
