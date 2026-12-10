@@ -35,6 +35,10 @@ public sealed class PcIdentity
     public IReadOnlyList<string> Names =>
         Hosts.Select(h => h.Host.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    // Other names that prefix its backups without being a host record name:
+    // for this PC, its Windows name (same rule as the Restore screen, 0.11.5)
+    public List<string> Aliases { get; } = [];
+
     public string? NameOn(ServerProfile p) => Hosts.FirstOrDefault(h => h.Server.Profile == p).Host?.Name;
 
     // "office-pc on Office · desk-pc on Travel" when the names differ
@@ -317,6 +321,13 @@ public sealed class Catalog : IDisposable
         Pcs = pcs.Values.ToList();
 
         var thisMac = state.PrimaryMac;
+        // This PC: its Windows name also designates its backups (made when its
+        // record had that name, on a server missing from the settings, or by hand)
+        if (thisMac != null && state.Pc is { } self && pcs.TryGetValue(thisMac, out var mine))
+        {
+            var win = Operations.FogHostName(self.ComputerName);
+            if (win.Length > 0 && !mine.Names.Contains(win, StringComparer.OrdinalIgnoreCase)) mine.Aliases.Add(win);
+        }
         var thisNames = new[] { state.Host?.Name, state.Pc is { } me ? Operations.FogHostName(me.ComputerName) : null }
             .Where(n => !string.IsNullOrEmpty(n)).ToList();
         foreach (var e in byName.Values)
@@ -364,7 +375,7 @@ public sealed class Catalog : IDisposable
     // "-small" copy follows its original backup
     PcIdentity? OwnerOf(string name, IReadOnlyList<ServerData> data, Dictionary<string, BackupEntry> all)
     {
-        var byPrefix = Pcs.SelectMany(pc => pc.Names.Select(n => (pc, n)))
+        var byPrefix = Pcs.SelectMany(pc => pc.Names.Concat(pc.Aliases).Select(n => (pc, n)))
             .Where(x => name.StartsWith(x.n + "-", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(x => x.n.Length).FirstOrDefault();
         if (byPrefix.pc != null) return byPrefix.pc;
