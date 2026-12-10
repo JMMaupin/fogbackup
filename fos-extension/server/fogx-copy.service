@@ -1,0 +1,8 @@
+[Unit]
+Description=fogx: copy of backups from another FOG server
+After=mariadb.service mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fogx-copy

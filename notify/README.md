@@ -1,6 +1,7 @@
 # FOG notifications (optional)
 
-Start, end and failure of FOG backups, restores and reduced copies, sent as
+Start, end and failure of FOG backups, restores, reduced copies and copies
+between FOG servers, sent as
 notifications to any HTTP endpoint: a push service, a chat webhook behind a
 small adapter, a home automation server… Nothing else in fogx depends on it.
 
@@ -10,6 +11,7 @@ small adapter, a home automation server… Nothing else in fogx depends on it.
 | ✅ `FOG · Backup finished` / `Restore finished` | task finished: PC, image, duration |
 | ❌ `FOG · Backup failed` / `Restore failed` | task failed (high urgency) |
 | ⏳ ✅ ❌ `FOG · Reduced copy …` | `fogx-shrink` started, ready, failed |
+| ✅ ❌ `FOG · Backup copied` / `Backup copy failed` | `fogx-copy` finished (backup, source server, checked) or failed (high urgency); its start sends nothing, FogBackup follows it live |
 
 The end replaces the start (same `tag`). A cancelled task sends nothing.
 
@@ -24,7 +26,7 @@ relay: fog_notify.py (15 s) ◄─────────────┘ ──
 - **FOG server**: [../fos-extension/server/fogx-events.py](../fos-extension/server/fogx-events.py)
   (`/usr/local/sbin/fogx-events`, `fogx-events.timer`) spots the state
   changes of FOG tasks (types 1 and 2, deploy and capture) and of the
-  `fogx-shrink` status files, and keeps the last 50 numbered events in
+  `fogx-shrink` and `fogx-copy` status files, and keeps the last 50 numbered events in
   `events.json` (host and image names, times, durations: nothing secret).
   State: `/var/lib/fogx/events-state.json`.
 - **Relay**: [fog_notify.py](fog_notify.py), standard library only
@@ -89,7 +91,7 @@ escaped as `\uXXXX`):
 | `title` | yes | short title, `FOG · <what> <state>` |
 | `body` | yes | the message: PC, image, duration or advice |
 | `emoji` | yes | ⏳ started, ✅ finished, ❌ failed; the title does not repeat it |
-| `tag` | yes | `task-<FOG task id>` or `shrink-<image>`: the end of an operation has the same tag as its start, so a receiver that supports it replaces the first notification by the second |
+| `tag` | yes | `task-<FOG task id>`, `shrink-<image>` or `copy-<image>`: the end of an operation has the same tag as its start, so a receiver that supports it replaces the first notification by the second |
 | `urgency` | no | level: `low` (started) or `high` (failed); absent: normal |
 | `source` | yes | always `FOG` |
 | `url` | no | `NOTIFY_LINK`, when set |
@@ -104,6 +106,6 @@ adapter, or a change to `publish()` in `fog_notify.py`.
 
 New events: produce them in `fogx-events.py` (FOG server), describe them in
 `describe()` of `fog_notify.py`. Event fields in `events.json`: `id`
-(increasing), `time`, `kind` (`backup`, `restore`, `shrink`), `state`
+(increasing), `time`, `kind` (`backup`, `restore`, `shrink`, `copy`), `state`
 (`started`, `done`, `failed`, `cancelled`), `task`, `host`, `image`,
-`minutes`.
+`minutes`, `source` (copies: name of the source server).

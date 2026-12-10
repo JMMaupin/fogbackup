@@ -13,6 +13,7 @@
 #   /usr/local/sbin/fogx-events           fogx-events.py, fogx-events.timer (15 s)
 #   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, /etc/cron.d/fogx-clear-wipe
 #   /usr/local/sbin/fogx-proxy-check      fogx-proxy-check.py, fogx-proxy-check.timer (1 h)
+#   /usr/local/sbin/fogx-copy             fogx-copy.py, fogx-copy.timer (15 s)
 #   /usr/local/bin/fogx-fingerprint       fogx-fingerprint.sh (any user)
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
@@ -163,6 +164,10 @@ if (( ${#need[@]} > 0 )); then
     die "missing commands: ${need[*]}. Install them first, for example: apt install ${pkgs[*]}"
 fi
 [[ -d /etc/cron.d ]] || die "/etc/cron.d not found: install cron first (apt install cron)"
+# fogx-copy pulls backups from the storage of another FOG server over NFS
+if ! command -v mount.nfs >/dev/null 2>&1; then
+    warn "mount.nfs not found: this server cannot receive copies of backups from another FOG server (apt install nfs-common)"
+fi
 
 info "FOG server     $FOG_SERVER_IP on $LAN_INTERFACE, netmask $LAN_NETMASK"
 info "image storage  $STORAGE, $IMAGES_DIR${NFS_EXPORT:+ (NFS export $NFS_EXPORT)}"
@@ -199,6 +204,7 @@ install_file "$HERE/fogx-pxe-sync.sh" "$SBIN/fogx-pxe-sync" 755
 install_file "$HERE/fogx-events.py" "$SBIN/fogx-events" 755
 install_file "$HERE/fogx-clear-wipe.sh" "$SBIN/fogx-clear-wipe" 755
 install_file "$HERE/fogx-proxy-check.py" "$SBIN/fogx-proxy-check" 755
+install_file "$HERE/fogx-copy.py" "$SBIN/fogx-copy" 755
 install_file "$HERE/fogx-fingerprint.sh" /usr/local/bin/fogx-fingerprint 755
 
 # ---------------------------------------------------------------- web status
@@ -264,13 +270,13 @@ fi
 say "Timers: $UNIT_DIR"
 units_changed=0
 for u in fogx-pxe-sync.service fogx-pxe-sync.timer fogx-events.service fogx-events.timer \
-         fogx-proxy-check.service fogx-proxy-check.timer; do
+         fogx-proxy-check.service fogx-proxy-check.timer fogx-copy.service fogx-copy.timer; do
     install_file "$HERE/$u" "$UNIT_DIR/$u" 644
     [[ $FILE_CHANGED -eq 1 ]] && units_changed=1
 done
 [[ $units_changed -eq 1 ]] && systemctl daemon-reload
-systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer fogx-proxy-check.timer
-info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer"
+systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer fogx-proxy-check.timer fogx-copy.timer
+info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer, fogx-copy.timer"
 # List of answered PCs written at once (the filter may have just changed)
 if "$SBIN/fogx-pxe-sync"; then
     info "synced     $CONF_DIR/pxe-hosts"

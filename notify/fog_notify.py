@@ -133,6 +133,16 @@ def describe(ev):
         if state == "failed":
             return dict(title="FOG · Reduced copy failed", body="%s · see /var/log/fogx-shrink.log on the FOG server" % image,
                         emoji="❌", tag=tag, urgency="high")
+    if kind == "copy":
+        tag = "copy-%s" % image
+        source = ev.get("source") or "another server"
+        if state == "done":
+            return dict(title="FOG · Backup copied", body="%s · from %s, checked" % (image, source),
+                        emoji="✅", tag=tag)
+        if state == "failed":
+            return dict(title="FOG · Backup copy failed", body="%s · from %s · see FogBackup" % (image, source),
+                        emoji="❌", tag=tag, urgency="high")
+        return None  # start: FogBackup follows the copy live
     return None
 
 

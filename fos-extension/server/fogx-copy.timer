@@ -1,0 +1,11 @@
+# Copies of backups requested by FogBackup: every 15 s (see /usr/local/sbin/fogx-copy)
+[Unit]
+Description=fogx: copy of backups from another FOG server
+
+[Timer]
+OnBootSec=50s
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

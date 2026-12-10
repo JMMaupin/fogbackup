@@ -49,6 +49,13 @@
                         <TextBlock Text="PCs" VerticalAlignment="Center" />
                     </StackPanel>
                 </ListBoxItem>
+                <!-- Copy between servers: only with two connected servers (0.10.0) -->
+                <ListBoxItem x:Name="CopyNav" Tag="copy" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8C8;" FontSize="16" Margin="0,0,12,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Copy backups" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ListBoxItem>
             </ListBox>
 
             <ListBox x:Name="NavBottom" DockPanel.Dock="Bottom" BorderThickness="0" Background="Transparent"

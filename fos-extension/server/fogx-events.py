@@ -11,6 +11,7 @@ publishes them.
 Events (kind / state):
   backup, restore   started (In-Progress), done, failed, cancelled
   shrink            started, done, failed   (state files of fogx-shrink)
+  copy              started, done, failed   (copy-<id>.json files of fogx-copy)
 
 The file only holds host and image names, times and durations: nothing
 secret. The last 50 events are kept; each event has an increasing number
@@ -68,14 +69,18 @@ def fog_tasks():
         yield int(tid), int(ttype), int(tstate), host, image
 
 
-def shrink_states():
+# Shrinks (fogx-shrink) and copies (fogx-copy, kind "copy") running or finished
+def job_states():
     for path in glob.glob(os.path.join(STATUS_DIR, "*.json")):
         name = os.path.basename(path)
         if name in ("pxe.json", "events.json"):
             continue
         s = load(path, None)
         if isinstance(s, dict) and s.get("image") and s.get("state"):
-            yield s["image"], s["state"], s.get("started", "")
+            # a copy is followed by its file (copy-<id>.json): several copies of
+            # the same backup (cancelled then made again) have the same image name
+            key = s["image"] if s.get("kind", "shrink") == "shrink" else name
+            yield key, s.get("kind", "shrink"), s["image"], s["state"], s.get("started", ""), s.get("from", "")
 
 
 def main():
@@ -114,14 +119,17 @@ def main():
                 minutes = max(1, round(d.total_seconds() / 60))
             emit(kind=kind, state=st, task=tid, host=host, image=image, minutes=minutes)
 
-    for image, st, started in shrink_states():
-        prev = shrinks.get(image)
-        shrinks[image] = [st, started]
+    for key, kind, image, st, started, source in job_states():
+        prev = shrinks.get(key)
+        shrinks[key] = [st, started]
         if first or prev == [st, started] or st not in ("running", "done", "failed"):
             continue
         if st == "running" and prev and prev[1] == started:
-            continue  # same shrink, already announced
-        emit(kind="shrink", state="started" if st == "running" else st, image=image)
+            continue  # same job, already announced
+        ev = dict(kind=kind, state="started" if st == "running" else st, image=image)
+        if kind == "copy":
+            ev["source"] = source
+        emit(**ev)
 
     # cleanup: 200 remembered tasks at most
     if len(tasks) > 200:

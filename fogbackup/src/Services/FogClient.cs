@@ -43,7 +43,23 @@ public sealed record UnknownPc(string Mac, DateTime? LastSeen, int Attempts, str
 public sealed record ProxyProbe(DateTime? Updated, IReadOnlyList<string> OtherProxies);
 
 // PartitionTypeId: 1 = whole disk (Everything, fogx), N+2 = "Partition N only"
-public sealed record FogImage(int Id, string Name, string Path, string Description, DateTime? Created, long ServerBytes, int PartitionTypeId);
+public sealed record FogImage(int Id, string Name, string Path, string Description, DateTime? Created, long ServerBytes, int PartitionTypeId)
+{
+    // Copy from another server (fogx-copy, 0.10.0): the first line of the
+    // description carries the request until the copy is finished and verified
+    public const string CopyMark = "[fogx-copy] ", CopyFailedMark = "[fogx-copy-failed] ";
+    public bool IsInCopy => Description.StartsWith("[fogx-copy", StringComparison.Ordinal);
+    public bool CopyPending => Description.StartsWith(CopyMark, StringComparison.Ordinal);
+    public bool CopyFailed => Description.StartsWith(CopyFailedMark, StringComparison.Ordinal);
+}
+
+// Master storage node of a FOG storage group: where the image files are
+public sealed record FogStorageNode(string Name, string Ip, string Path);
+
+// Progress of a copy (fogx-copy), published by the receiving server as
+// /fogx-status/copy-<id>.json. State: running, done, failed, cancelled.
+public sealed record CopyStatus(string State, string Step, int Percent, string Message, long BytesTotal, long BytesDone,
+                                int? EtaSeconds, DateTime? Updated);
 
 // FOG task. Percent: progress of the partition being written (partclone starts
 // again from zero for each partition). TimeRemaining in hh:mm:ss format.
@@ -185,10 +201,13 @@ public sealed class FogClient : IDisposable
         await SendAsync(HttpMethod.Put, $"host/{id}", body, ct);
     }
 
-    public async Task<IReadOnlyList<FogImage>> ListImagesAsync(CancellationToken ct = default)
+    // Images of the server. A copy not yet finished and verified (fogx-copy) is
+    // not a backup: left out, except for the copy screen (withCopies). The
+    // cleanup of empty images (Operations) therefore never sees it.
+    public async Task<IReadOnlyList<FogImage>> ListImagesAsync(CancellationToken ct = default, bool withCopies = false)
     {
         var page = await SendAsync(HttpMethod.Get, "image?start=0&length=1000", null, ct);
-        return page?["data"]?.AsArray().Select(n => ToImage(n!)).ToList() ?? [];
+        return page?["data"]?.AsArray().Select(n => ToImage(n!)).Where(i => withCopies || !i.IsInCopy).ToList() ?? [];
     }
 
     // FOG image partition type: 1 = Everything (fogx), N+2 = "Partition N only"
@@ -219,7 +238,70 @@ public sealed class FogClient : IDisposable
         return ToImage(o);
     }
 
-// Removes an image created by FogBackup that stayed empty (later step failed,
+    // Raw record of an image (every field of the API), to copy it elsewhere
+    public async Task<JsonObject> GetImageJsonAsync(int imageId, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Get, $"image/{imageId}", null, ct) as JsonObject
+        ?? throw new FogApiException("The FOG server did not return the image");
+
+    // Fields copied from one image to the other (fogx-copy): everything that
+    // describes the captured disk and how to restore it; no id, hosts or storage
+    static readonly string[] CopiedImageFields =
+        ["size", "imageTypeID", "imagePartitionTypeID", "osID", "format", "compress", "isEnabled",
+         "toReplicate", "archID", "sectorsize", "createdTime", "createdBy"];
+
+    // Record of an image copied from another server: same name, folder and
+    // fields as the original; the description carries the request for fogx-copy
+    public async Task<FogImage> CreateImageCopyAsync(JsonObject source, string description, int storageGroupId,
+        CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["name"] = Str(source["name"]),
+            ["path"] = Str(source["path"]),
+            ["description"] = description,
+            ["storagegroups"] = new JsonArray(storageGroupId),
+        };
+        foreach (var f in CopiedImageFields)
+        {
+            var v = Str(source[f]);
+            // Empty or zero foreign keys (architecture, OS): left to the server
+            if (v.Length == 0 || (f is "archID" or "osID" or "sectorsize" && v == "0")) continue;
+            body[f] = v;
+        }
+        var o = await SendAsync(HttpMethod.Post, "image", body, ct)
+                ?? throw new FogApiException("The FOG server did not return the new image");
+        return ToImage(o);
+    }
+
+    // Master node of a storage group, read from the list of groups ("masternode"
+    // column): the storagegroup.view right of the FogBackup role is enough
+    // (storagenode.view is not part of it). null if the server says nothing.
+    public async Task<FogStorageNode?> GetMasterNodeAsync(int storageGroupId, CancellationToken ct = default)
+    {
+        var page = await SendAsync(HttpMethod.Get, "storagegroup?start=0&length=100", null, ct);
+        var rows = page?["data"]?.AsArray().OfType<JsonNode>().ToList() ?? [];
+        var row = rows.FirstOrDefault(r => Int(r["id"]) == storageGroupId) ?? rows.FirstOrDefault();
+        return row?["masternode"] is JsonObject m && Str(m["ip"]).Length > 0
+            ? new FogStorageNode(Str(m["name"]), Str(m["ip"]), Str(m["path"]))
+            : null;
+    }
+
+    // Progress of a copy to this server; null before it starts
+    public async Task<CopyStatus?> GetCopyStatusAsync(int imageId, CancellationToken ct = default)
+    {
+        var o = await GetStatusFileAsync($"copy-{imageId}.json", ct);
+        if (o == null) return null;
+        return new CopyStatus(Str(o["state"]), Str(o["step"]), Int(o["percent"]), Str(o["message"]),
+                              Long(o["bytes_total"]), Long(o["bytes_done"]),
+                              o["eta"] is JsonValue e && int.TryParse(e.ToString(), out var s) ? s : null,
+                              DateTime.TryParse(Str(o["updated"]), out var u) ? u : null);
+    }
+
+    // Is fogx-copy installed on this server? (sign of life copy-service.json)
+    public async Task<bool> HasCopyServiceAsync(CancellationToken ct = default) =>
+        await GetStatusFileAsync("copy-service.json", ct) != null;
+
+    // Removes an image created by FogBackup that stayed empty (later step failed,
     // backup cancelled). FOG's API only deletes the record: it detaches the
     // image from the hosts, cancels its running tasks and touches no file.
     public async Task DeleteImageAsync(int imageId, CancellationToken ct = default)

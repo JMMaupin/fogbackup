@@ -88,6 +88,7 @@ public partial class MainWindow : Window
             "settings" => new SettingsView(state),
             "restoreother" => new RestoreOtherView(state),
             "pcs" => new PcsView(state, Navigate),
+            "copy" => new CopyView(state),
             _ => new HomeView(state, Navigate),
         };
     }
@@ -140,6 +141,12 @@ public partial class MainWindow : Window
         var name = state.Server.DisplayName;
         var several = state.Settings.Servers.Count > 1;
         ServerSub.Text = several || !state.Server.HasServer || name == host ? host : $"{name} · {host}";
+
+        // Copy between servers: at least two connected servers (key accepted).
+        // While they are read again ("checking" state), the entry keeps its state
+        if (!state.Servers.Any(s => s.Health == ServerHealth.Checking))
+            CopyNav.Visibility = state.Servers.Count(s => s.Health == ServerHealth.Connected) >= 2
+                ? Visibility.Visible : Visibility.Collapsed;
 
         // Picker: each server with its state (connected, key refused, unreachable)
         PickerLabel.Visibility = ServerPicker.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
