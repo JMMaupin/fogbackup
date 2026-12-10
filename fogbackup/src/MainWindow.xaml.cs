@@ -32,6 +32,8 @@ public partial class MainWindow : Window
             Navigate("home");
             // Server the exe comes from: added and selected at first start (0.8.3)
             var adopted = SnapshotRequest == null ? await Origin.AdoptAsync(state.Settings) : null;
+            // Newer version on the selected server: installed, then restart (0.9.0)
+            if (await UpdateFromServerAsync()) return;
             await state.RefreshAsync();
             if (adopted != null && !state.Server.HasToken)
             {
@@ -106,14 +108,17 @@ public partial class MainWindow : Window
         Navigate((string)item.Tag);
     }
 
-    internal void SaveSnapshot(string file)
+    internal void SaveSnapshot(string file) => SaveSnapshot(this, file);
+
+    // Image of a window (content only): screenshots of the guide, About box included
+    internal static void SaveSnapshot(Window win, string file)
     {
-        var root = (FrameworkElement)Content;
+        var root = (FrameworkElement)win.Content;
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var bg = new DrawingVisual();
         using (var dc = bg.RenderOpen())
-            dc.DrawRectangle(TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? Brushes.White, null,
+            dc.DrawRectangle(win.TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? Brushes.White, null,
                 new Rect(0, 0, root.ActualWidth, root.ActualHeight));
         bmp.Render(bg);
         bmp.Render(root);
@@ -151,6 +156,42 @@ public partial class MainWindow : Window
 
     sealed record PickerItem(string Name, string Title, Brush Dot);
 
+    // Mandatory update from the selected server (Updater). Called at start and
+    // after a change of server, from the home screen: no operation is in
+    // progress (tasks live on the server). true if FogBackup restarts. Server
+    // unreachable or without a newer version: nothing changes.
+    async Task<bool> UpdateFromServerAsync()
+    {
+        if (!App.SelfManaged || !Installer.IsInstalled) return false;
+        var server = state.Server;
+        Updater.Offer? offer;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            offer = await Updater.CheckAsync(server, AppVersion, cts.Token);
+        }
+        catch (Exception e) when (Updater.IsExpected(e)) { return false; }
+        if (offer == null) return false;
+        var view = new UpdateView(AppVersion, offer.Version, server.DisplayName);
+        Show(view);
+        try
+        {
+            await Updater.InstallAsync(server, offer, new Progress<double>(view.Report), CancellationToken.None);
+        }
+        catch (Exception e) when (Updater.IsExpected(e))
+        {
+            view.Failed(e.Message);
+            await Task.Delay(TimeSpan.FromSeconds(6));
+            Navigate("home");
+            return false;
+        }
+        view.Done();
+        await Task.Delay(800);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Installer.Exe) { UseShellExecute = false });
+        Application.Current.Shutdown();
+        return true;
+    }
+
     // Picker dot: green connected, grey checking, orange without a key, red otherwise
     Brush DotFor(ServerHealth h) => h switch
     {
@@ -168,6 +209,7 @@ public partial class MainWindow : Window
         {
             Navigate("home");
             await state.SelectServerAsync(item.Name);
+            await UpdateFromServerAsync();
         }
         finally
         {

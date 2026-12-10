@@ -179,6 +179,8 @@ public partial class SettingsView : UserControl
         return error.Length == 0;
     }
 
+    void About_Click(object sender, RoutedEventArgs e) => new AboutWindow(Window.GetWindow(this)).ShowDialog();
+
     async void Test_Click(object sender, RoutedEventArgs e)
     {
         if (!Validate(cur, out var err)) { Show(err, ok: false); return; }

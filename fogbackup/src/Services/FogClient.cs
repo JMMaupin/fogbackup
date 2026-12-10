@@ -87,6 +87,19 @@ public sealed class FogClient : IDisposable
         (http, plain) = Clients(server, token, handler);
     }
 
+    // HTTPS client without a key, same check as the API (the server's authority):
+    // downloads FogBackup updates (Updater, 0.9.0)
+    public static HttpClient PinnedClient(X509Certificate2 rootCa, TimeSpan timeout) =>
+        new(new SocketsHttpHandler
+        {
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                RemoteCertificateValidationCallback = (_, cert, chain, errors) =>
+                    ValidateAgainstRoot(cert, chain, errors, rootCa),
+            },
+            ConnectTimeout = TimeSpan.FromSeconds(8),
+        }) { Timeout = timeout };
+
     // Demo mode: the FOG server is answered in memory (Demo)
     public FogClient(Uri server, string? token, HttpMessageHandler handler) =>
         (http, plain) = Clients(server, token, handler);

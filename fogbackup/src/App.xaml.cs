@@ -62,6 +62,16 @@ public partial class App : Application
             Shutdown(0);
             return;
         }
+        // "--uninstall": uninstallation, started from Windows Settings → Apps (0.9.0)
+        if (e.Args is ["--uninstall"])
+        {
+            if (MessageBox.Show("Remove FogBackup from this PC?\n\nIts settings and access keys stay in "
+                                + Settings.Folder + ": a later install finds them again.",
+                    "Uninstall FogBackup", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                Installer.Uninstall();
+            Shutdown(0);
+            return;
+        }
         // "--fetch-ca <address> file.txt": authority published by a server, with
         // its fingerprint (what "Get from server" shows), nothing saved
         if (e.Args.Length == 3 && e.Args[0] == "--fetch-ca")
@@ -109,6 +119,35 @@ public partial class App : Application
             w.Show();
             return;
         }
+        // Installed in Program Files (0.9.0): an exe started from anywhere else copies
+        // itself there and restarts from there; updates follow (MainWindow)
+        SelfManaged = Installer.Enabled(e.Args);
+        if (SelfManaged)
+        {
+            Installer.CleanupOld();
+            if (!Installer.IsInstalled)
+            {
+                try
+                {
+                    if (Installer.InstallAndRelaunch(FogBackup.MainWindow.AppVersion))
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                {
+                    MessageBox.Show($"FogBackup could not be installed in {Installer.Dir}: {ex.Message}\n\nIt runs from its current folder for now.",
+                        "FogBackup", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    SelfManaged = false;
+                }
+            }
+            else if (e.Args is ["--installed-from", var from])
+                Installer.RemoveDownloadedCopyLater(from);
+        }
         new MainWindow().Show();
     }
+
+    // Exe installed in Program Files and kept up to date by itself (Installer, Updater)
+    public static bool SelfManaged { get; private set; }
 }

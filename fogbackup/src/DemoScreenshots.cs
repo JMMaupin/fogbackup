@@ -116,6 +116,15 @@ static class DemoScreenshots
         await Shot("pcs");
         await Scene(new("settings"), "settings");
         await Shot("settings");
+        // About box (0.9.2), off screen like the main window
+        var about = new Views.AboutWindow(w)
+        {
+            Left = -4000, Top = -4000, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
+        };
+        about.Show();
+        await Settle(500);
+        MainWindow.SaveSnapshot(about, Path.Combine(folder, "about.png"));
+        about.Close();
         w.Navigate("home");
         await Settle(500);
     }
