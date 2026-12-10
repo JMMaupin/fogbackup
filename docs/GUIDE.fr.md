@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.7.0, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.11.2, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; organisation de l'ensemble (en anglais) :
 [ARCHITECTURE.md](ARCHITECTURE.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
@@ -108,8 +108,8 @@ restauration.
 
 1. Prendre la dernière version sur le serveur FOG (réseau local seulement)
    avec **`Get-FogBackup.bat`** : double-clic, il télécharge `FogBackup.exe`,
-   vérifie son empreinte (`version.json`) et le pose sur le Bureau. Rien à
-   installer. Le navigateur bloque les `.exe` ; le .bat, non (un fichier
+   vérifie son empreinte (`version.json`) et le pose sur le Bureau. Le
+   navigateur bloque les `.exe` ; le .bat, non (un fichier
    téléchargé par PowerShell n'a pas la marque « vient d'Internet »). Le
    .bat lui-même se prend sur le serveur, à
    `http://192.0.2.10/fogbackup/Get-FogBackup.bat` (l'adresse du serveur y
@@ -120,7 +120,15 @@ restauration.
    Invoke-WebRequest http://192.0.2.10/fogbackup/FogBackup.exe -OutFile $HOME\Desktop\FogBackup.exe
    ```
 
-2. Double-clic, accepter la demande d'administrateur.
+2. Double-clic, accepter la demande d'administrateur. La première fois,
+   FogBackup **s'installe** dans `C:\Program Files\FogBackup\` (raccourcis
+   dans le menu Démarrer et sur le Bureau, entrée dans Paramètres →
+   Applications, d'où il se désinstalle ; ses réglages et ses clés sont
+   gardés), se relance depuis là et efface la copie téléchargée. Ensuite il
+   **se met à jour tout seul** : à chaque lancement, et quand on choisit un
+   autre serveur FOG, une version plus récente publiée sur ce serveur est
+   téléchargée, vérifiée et installée, puis FogBackup se relance. Jamais de
+   retour à une version plus ancienne.
 3. La première fois sur ce PC : **Settings** → coller la **clé d'accès**
    (elle commence par `fog_`) → **Save**. Elle est chiffrée par Windows pour
    ce PC seulement : sur un autre PC, il faut la saisir à nouveau. Si
@@ -142,9 +150,10 @@ l'accueil est rouge, et **Back up now** reste grisé tant qu'elle l'est.
 
 ![Accueil au premier lancement : clé d'accès absente](screenshots/home-first-start.png)
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.7.0 ») : le
-comparer à `version.json` pour savoir s'il faut retélécharger. La
-pastille verte « FOG server connected » confirme la liaison.
+Le numéro de version est affiché en bas du menu (« FogBackup 0.11.2 ») et
+dans **Settings → About** (description, auteur, liens vers le code source et
+vers ce guide). La pastille verte « FOG server connected » confirme la
+liaison.
 
 ## L'accueil : le PC est-il prêt ?
 
@@ -391,8 +400,8 @@ restaurations se font Secure Boot actif, sans rien de plus.
 ![Écran PCs : une carte par PC, une sauvegarde en cours en premier](screenshots/pcs.png)
 
 Menu **PCs**. Pas besoin d'ouvrir l'interface web de FOG pour savoir où en
-est un PC. Une carte par PC connu de FOG, ceux qui ont une opération en cours
-en premier :
+est un PC. Une carte par PC connu de FOG, sur **tous les serveurs** des
+réglages, ceux qui ont une opération en cours en premier :
 
 - **l'état** : opération en cours avec sa barre en direct (Go copiés, temps
   restant), ou issue de la dernière (« Restored », « Backed up »,
@@ -400,29 +409,58 @@ en premier :
 - **les repères** : « This PC », Secure Boot approuvé (« trusts FOG »),
   profil de démarrage réseau ;
 - **ses sauvegardes** : les cinq plus récentes avec date, type (Windows +
-  boot, + data, Windows only, smaller disk) et taille. Le nom complet
-  s'affiche au survol ;
+  boot, + data, Windows only, smaller disk) et taille, et une pastille par
+  serveur FOG (vert : présente, bleu : copie en cours, barré : dans la
+  corbeille). Un clic ouvre la fiche de la sauvegarde ;
 - **« Restore this PC from another… »** : ouvre Restore another PC déjà réglé
   sur ce PC.
 
+Une opération en cours indique le serveur qui la mène. Un PC est reconnu par
+sa carte réseau (adresse MAC) sur tous les serveurs : s'il porte des noms
+différents d'un serveur à l'autre, sa carte l'indique (« Also named … »).
 L'écran se met à jour tout seul. Une sauvegarde est rattachée à un PC par son
 nom, ou parce qu'une tâche de ce PC l'a utilisée. Celles qui ne vont à aucun
 PC sont listées dans une carte « Not linked to a PC » : le total en haut
 compte tout.
 
-## Liste des sauvegardes et ménage
+## Liste des sauvegardes, copies et corbeille
 
-**Backups** liste les sauvegardes de ce PC avec leur type : « Windows +
-boot », « Windows only », « Smaller disk ».
+**Backups** liste les sauvegardes avec leur type (« Windows + boot »,
+« Windows only », « Smaller disk ») et **une colonne par serveur FOG** des
+réglages : Stored, **+ Copy here** (copie vers ce serveur), copie en cours,
+Copy failed, In trash. « target » marque le serveur choisi, où vont les
+nouvelles sauvegardes. Filtre en haut : **All**, **By PC**, **This PC**.
 
-![Écran Backups : les sauvegardes de ce PC et leur type](screenshots/backups.png)
+![Écran Backups : les sauvegardes et leur présence sur chaque serveur](screenshots/backups.png)
 
+Un clic sur une sauvegarde ouvre sa **fiche** dans une fenêtre à part, posée
+à côté de FogBackup : une carte par serveur, avec Restore…, Copy here et
+**Move to trash…**. La fiche suit la sauvegarde choisie et se ferme quand on
+change d'écran.
 
-Le ménage se fait dans l'interface web de FOG
-(`https://192.0.2.10/fog/management`, compte administrateur de FOG) :
-Images → cocher les vieilles images → **Delete**, en acceptant la suppression
-des fichiers. Ne jamais effacer à la main un dossier du stockage des images.
-Garder au moins la dernière sauvegarde **restaurée avec succès** une fois.
+**Copy here** copie une sauvegarde vers un autre serveur FOG (depuis le
+serveur choisi s'il l'a, sinon depuis le premier qui l'a). Le serveur qui
+reçoit copie lui-même les fichiers et relit chacun pour le comparer à
+l'original avant que la copie puisse être restaurée ; rien n'est jamais
+écrasé, et l'original n'est jamais modifié. Compter quelques minutes par
+10 Go.
+
+**Activity** montre tout ce qui tourne sur les serveurs : sauvegardes,
+restaurations et copies en cours (avec Cancel), copies échouées (Retry ou
+Discard) et les dernières opérations. La pastille du menu compte les
+opérations en cours.
+
+**Supprimer une sauvegarde** : dans sa fiche, **Move to trash…** sur un
+serveur. Elle va dans la **corbeille de ce serveur seulement** et y reste
+30 jours ; les autres serveurs gardent leur copie. Refusé si la sauvegarde
+est protégée dans FOG ou utilisée (sauvegarde, restauration ou copie en
+cours). Pour la plus récente d'un PC, une deuxième confirmation est
+demandée. L'écran **Trash** (bouton en haut de Backups) permet de la
+remettre en place (**Put back**) ou de l'effacer tout de suite
+(**Delete now…**, irréversible). Garder au moins la dernière sauvegarde
+**restaurée avec succès** une fois.
+
+Ne jamais effacer à la main un dossier du stockage des images.
 
 ## Vérifier qu'une restauration a bien remplacé le disque C
 

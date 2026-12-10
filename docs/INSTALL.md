@@ -601,8 +601,10 @@ there; otherwise it stops and names the packages to install, for example:
 sudo apt install dnsmasq mariadb-client python3 xz-utils cpio cron nfs-common
 ```
 
-(`nfs-common` only for `STORAGE=nfs`: `install.sh` and `fogx-shrink` mount
-the NAS share.) Right after FOG 1.6.1 on Debian 13, only `dnsmasq` was
+(`nfs-common` is required for `STORAGE=nfs`: `install.sh`, `fogx-shrink` and
+`fogx-trash` mount the NAS share. With `STORAGE=local` it is still needed
+to receive copies of backups from another FOG server, which `fogx-copy`
+reads over NFS: `install.sh` only warns without it.) Right after FOG 1.6.1 on Debian 13, only `dnsmasq` was
 missing; the others came with FOG or with Debian. Installing the `dnsmasq`
 package starts it with Debian's default configuration, which serves no
 DHCP; the proxy DHCP starts only when `install.sh` writes its
@@ -621,6 +623,8 @@ Then it installs:
 | `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe` (every minute) | removes one-shot host arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress |
 | `/usr/local/sbin/fogx-events`, `fogx-events.timer` (15 s) | FOG events in `https://<server>/fogx-status/events.json`, for the optional notifications |
 | `/usr/local/sbin/fogx-shrink` | reduced copy of an image for a smaller disk, run on demand: `sudo fogx-shrink <image>` |
+| `/usr/local/sbin/fogx-copy`, `fogx-copy.timer` (15 s) | copies to this server a backup of another FOG server, when FogBackup asks for it (**Copy here**): reads the source's storage over read-only NFS, reads every file back and compares its SHA-256, never overwrites anything; progress in `fogx-status/copy-<id>.json`, log `/var/log/fogx-copy.log` |
+| `/usr/local/sbin/fogx-trash`, `fogx-trash.timer` (15 s) | trash of the backups: a backup deleted in FogBackup (**Move to trash**) is kept 30 days in `<storage>/.fogx-trash/<key>`, then deleted for good; runs the **Put back** and **Delete now** requests of FogBackup (request records `[fogx-untrash] <key>`, `[fogx-purge] <key>`); with `STORAGE=nfs` it mounts the share read-write under `/run/fogx-trash` only while moving; state in `fogx-status/trash.json`, log `/var/log/fogx-trash.log` |
 | `/var/www/html/fogx-status/` | state files read by FogBackup |
 
 If FOG's installer set up its own proxy DHCP (`/etc/dnsmasq.d/ltsp.conf`),
@@ -638,13 +642,31 @@ nothing is destroyed. Details of each component:
 ### 6.4 Check
 
 ```sh
-systemctl is-active dnsmasq fogx-pxe-sync.timer fogx-events.timer   # active ×3
+systemctl is-active dnsmasq fogx-pxe-sync.timer fogx-events.timer fogx-copy.timer fogx-trash.timer   # active ×5
 ls /images/dev/postinitscripts/     # IMAGES_DIR: fog.postinit, fogx.sh (STORAGE=nfs: mount the share first)
 curl -sk https://192.0.2.10/fogx-status/pxe.json                    # JSON, written every 10 s
 ```
 
 Then start one PC from the network (F12 → IPv4): it must show the FOG menu
 ([section 7](#7-network-boot-pxe)).
+
+**Copies between FOG servers.** With several FOG servers in FogBackup's
+settings, a backup can be copied from one to another (**Copy here**). The
+receiving server's `fogx-copy` mounts the **source's** master storage
+read-only over NFS, at the address and path of the source's master storage
+node. That export must therefore accept NFS reads from the receiving
+server: FOG's own `/images` export (`STORAGE=local`) accepts every address
+by default; a NAS export (`STORAGE=nfs`) must list the receiving server's
+address. Check from the receiving server:
+
+```sh
+showmount -e <source storage address>      # the export and who may mount it
+```
+
+The FogBackup role needs no extra right for copies or for the trash: both
+work by creating and deleting image records (`image.create`,
+`image.delete`); the files are moved by `fogx-copy` and `fogx-trash` on the
+server.
 
 ### 6.5 Update fogx later
 
@@ -893,14 +915,22 @@ properties, FogBackup still builds: the server address is empty and there
 is no embedded authority; both are then entered in Settings.
 
 Run it again after every FogBackup version change (`<Version>` in
-`fogbackup/src/FogBackup.csproj`).
+`fogbackup/src/FogBackup.csproj`). Since FogBackup 0.9.0, publishing a
+version **delivers it to every PC**: FogBackup reads `version.json` from
+its selected server (over HTTPS, checked against that server's authority)
+at start and when the server changes, and installs any newer version by
+itself. With several FOG servers, publish the same version on each one.
 
 ### 9.4 On the PCs
 
 PCs get FogBackup with **`Get-FogBackup.bat`**
 (`http://192.0.2.10/fogbackup/Get-FogBackup.bat`): it downloads
 `FogBackup.exe` to the Desktop and checks its hash against `version.json`.
-Browsers block `.exe` downloads; the .bat does not. The rest is in the
+Browsers block `.exe` downloads; the .bat does not. At its first start,
+FogBackup (0.9.0 and later) installs itself in
+`C:\Program Files\FogBackup\` (Start menu and Desktop shortcuts, entry in
+Windows Settings → Apps), restarts from there and deletes the downloaded
+copy; it then keeps itself up to date from the FOG server. The rest is in the
 [guide](GUIDE.md#start-fogbackup). Component details:
 [fogbackup/README.md](../fogbackup/README.md).
 

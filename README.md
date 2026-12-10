@@ -37,11 +37,17 @@ and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
   it from one slot to another. When in doubt, fogx stops without writing.
 - **Refuses rather than guesses**: a restore onto a disk that does not match
   the backup stops, with the list of differences, and nothing is written.
-- **FogBackup**, a portable Windows application, checks that the PC is ready
-  (UEFI, BitLocker, network boot…), prepares FOG through its REST API,
-  restarts the PC from the network once, and follows the operation live. It
-  also handles Secure Boot (enrolling FOG's key once per PC), restoring
-  another PC, and an overview of all PCs.
+- **FogBackup**, a Windows application served by the FOG server, checks that
+  the PC is ready (UEFI, BitLocker, network boot…), prepares FOG through its
+  REST API, restarts the PC from the network once, and follows the operation
+  live. It also handles Secure Boot (enrolling FOG's key once per PC),
+  restoring another PC, and an overview of all PCs and backups. It installs
+  itself and keeps itself up to date from the FOG server.
+- **Several FOG servers** (an office one, a travel one…): FogBackup shows the
+  backups of all of them side by side, **copies a backup from one server to
+  another** (the receiving server reads every file back and compares it with
+  the original), and deletes a backup one server at a time through a
+  **30-day trash** kept on that server.
 
 ![What is backed up, and what a restore writes](docs/img/partitions.svg)
 
@@ -111,7 +117,7 @@ PC and server, nothing changed on the PC; see
 
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
-Secure Boot on). FogBackup 0.7.0. The Hyper-V installation variant is
+Secure Boot on). FogBackup 0.11.2. The Hyper-V installation variant is
 documented but has not been tested end to end yet.
 
 ## License

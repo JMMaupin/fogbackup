@@ -16,7 +16,9 @@ the same disk or to a new disk.
 | [server/fog-proxy.conf.in](server/fog-proxy.conf.in) | template of the dnsmasq proxy DHCP (profiles through tags); markers `@FOG_SERVER_IP@`, `@LAN_NETMASK@`, `@LAN_INTERFACE@` filled in by `install.sh` | `/etc/dnsmasq.d/fog-proxy.conf` |
 | [server/fogx-events.py](server/fogx-events.py) | FOG events for notifications, see [../notify/README.md](../notify/README.md) | `/usr/local/sbin/fogx-events`, `fogx-events.service`, `fogx-events.timer` (15 s), `/var/www/html/fogx-status/events.json` |
 | [server/fogx-clear-wipe.sh](server/fogx-clear-wipe.sh) | safeguard: removes the single-use arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress, every minute | `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe`, log `/var/log/fogx-clear-wipe.log` |
-| — | state files read by FogBackup (`pxe.json`, `<image>.json` of `fogx-shrink`, `events.json`) | `/var/www/html/fogx-status/` |
+| [server/fogx-copy.py](server/fogx-copy.py) | copies to this server a backup of another FOG server, requested by FogBackup (**Copy here**, followed in Activity): read-only NFS from the source's storage, every file read back and compared (SHA-256), nothing overwritten; see [Copies between FOG servers](#copies-between-fog-servers-fogx-copy) | `/usr/local/sbin/fogx-copy`, `fogx-copy.service`, `fogx-copy.timer` (15 s), `fogx-status/copy-<id>.json` and `copy-service.json`, state `/var/lib/fogx/copy/`, log `/var/log/fogx-copy.log` |
+| [server/fogx-trash.py](server/fogx-trash.py) | **trash** of the backups (FogBackup 0.11.0): a deleted image record gets its folder moved to `<storage>/.fogx-trash/<key>` (original record kept to put it back), deleted for good after 30 days; runs the request records `[fogx-untrash] <key>` / `[fogx-purge] <key>` then deletes them; no extra FOG rights; see [Trash](#trash-fogx-trash) | `/usr/local/sbin/fogx-trash`, `fogx-trash.service`, `fogx-trash.timer` (15 s), `fogx-status/trash.json`, state `/var/lib/fogx/trash/`, NFS mount (read-write) `/run/fogx-trash/sN` only while moving, log `/var/log/fogx-trash.log` |
+| — | state files read by FogBackup (`pxe.json`, `<image>.json` of `fogx-shrink`, `events.json`, `copy-<id>.json`, `copy-service.json`, `trash.json`) | `/var/www/html/fogx-status/` |
 | [../tests/fogx-disk-selection.sh](../tests/fogx-disk-selection.sh) | offline test bench of the disk choice (simulated disks) | not installed |
 
 ## Installation
@@ -24,7 +26,9 @@ the same disk or to a new disk.
 Prerequisites: FOG 1.6.1 installed on the server (Debian 13), without a DHCP
 service or proxy DHCP of its own; the network boot options of the existing
 DHCP server disabled; the packages `dnsmasq`, `mariadb-client`, `python3`,
-`xz-utils`, `cpio`, `cron`, and `nfs-common` with `STORAGE=nfs`. The whole
+`xz-utils`, `cpio`, `cron`, and `nfs-common` (required with `STORAGE=nfs`;
+otherwise needed to receive copies of backups from another FOG server,
+`install.sh` warns without it). The whole
 procedure is in [../docs/INSTALL.md](../docs/INSTALL.md).
 
 On the FOG server, from a copy of the repository:
@@ -345,3 +349,88 @@ host (FogBackup does it from its analysis of the PC):
 publishes the state to `https://<FOG_SERVER_IP>/fogx-status/pxe.json`, which
 FogBackup reads before restarting a PC on the network. Log:
 `/var/log/fogx-pxe-sync.log` (changes only).
+
+## Copies between FOG servers (`fogx-copy`)
+
+FogBackup (0.10.0, **Copy here** since 0.11.0) copies a backup from one FOG
+server to another. Nothing is copied by FogBackup itself: it creates, on the
+receiving server, the **image record** (same name, folder, date, partition
+sizes, type, format and compression as the original) with a request line at
+the top of its description:
+
+```text
+[fogx-copy] src=<address>:<export> from=<name of the source server>
+```
+
+`<address>:<export>` is the master storage node of the source (column
+`masternode` of the list of storage groups, readable with the
+`storagegroup.view` right the `FogBackup` role already has).
+
+`fogx-copy`, run every 15 s on the receiving server (one copy at a time,
+oldest request first):
+
+1. mounts the source's export **read-only** over NFS, and this server's
+   master storage (read from FOG's database; mounted over NFS when it is on
+   another machine), under `/run/fogx-copy`;
+2. refuses a folder already there that does not come from an interrupted
+   copy (**nothing is ever overwritten**), and a storage without enough free
+   space (2 GB kept);
+3. copies file by file: SHA-256 of the source while reading, written to
+   `.<name>.part`, then the copy is **read back** (cache dropped) and its
+   SHA-256 compared before it is renamed;
+4. at the end, writes the size on the server and replaces the request line
+   with `Copied from <source> on <date>.`: the backup can now be restored.
+
+A copy not yet finished and verified is not a backup: FogBackup leaves it
+out of the backup lists and of the restores. On failure the line becomes
+`[fogx-copy-failed] …`. **Retry** and **Cancel / Discard** in FogBackup
+delete the record (`image.delete`) rather than edit it: Retry creates it
+again at once and `fogx-copy` resumes with the files already verified
+(state per image folder in `/var/lib/fogx/copy/`); a deleted record stops a
+copy in progress within 20 s, and the folder **that copy created** (never
+another one) is removed, after a minute for a failed copy. The original is
+never modified.
+
+Progress: `fogx-status/copy-<id>.json` (state `running`, `done`, `failed`,
+`cancelled`, step, percent, bytes, estimated time left); `copy-service.json`
+tells FogBackup that `fogx-copy` is installed (without it, Copy here is
+disabled). `fogx-events` turns finished and failed copies into events
+(`kind` `copy`). Log: `/var/log/fogx-copy.log`.
+
+Speed: about 60 MB/s between two servers of a gigabit LAN, read-back
+included. Slower than a backup: everything goes through the receiving FOG
+server (receive, write, read back, two SHA-256 per byte), whereas in a
+backup the PC writes straight to the storage and compresses with its own
+processor.
+
+## Trash (`fogx-trash`)
+
+A backup is deleted **one at a time, on one server**, from FogBackup's
+details window (**Move to trash…**). FogBackup never deletes anything on its
+own, and the `FogBackup` role needs **no extra right**:
+
+- **Move to trash** deletes the FOG image record (`image.delete`; FOG's API
+  touches no file). `fogx-trash`, run every 15 s, keeps a snapshot of the
+  images table (`/var/lib/fogx/trash/snapshot.json`); when a known record is
+  gone while its folder exists, it moves the folder to
+  `<storage>/.fogx-trash/<key>` (a plain rename on the same file system) and
+  keeps the original record. 30 days later it deletes it for good.
+- **Put back** and **Delete now** (FogBackup's Trash screen) go through a
+  **request record** created by FogBackup, named `fogx-req-<…>`, whose
+  description is `[fogx-untrash] <key>` or `[fogx-purge] <key>`. `fogx-trash`
+  runs it, publishes the outcome in `fogx-status/trash.json` and deletes the
+  request record (Put back rewrites it with every field of the original:
+  same name, note and storage group, new image id). Request records never
+  show anywhere in FogBackup.
+- FogBackup refuses Move to trash for an image **protected** in FOG, being
+  written by a backup, or read by a restore or a copy (checked again on the
+  server just before).
+- An image deleted in FOG's web interface **without** its files also goes to
+  the trash. Never touched: an unknown folder (no known record pointed to
+  it), a folder still used by another record, the folder of a copy in
+  progress (`/var/lib/fogx/copy/`).
+
+When the master storage is on another machine (`STORAGE=nfs`), its export is
+mounted read-write under `/run/fogx-trash/sN` only while moving, then
+unmounted. State: `/var/lib/fogx/trash/` (entries in `items/`); log:
+`/var/log/fogx-trash.log`.

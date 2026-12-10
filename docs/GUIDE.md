@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.7.0, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.11.2, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); how the pieces fit together:
 [ARCHITECTURE.md](ARCHITECTURE.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
@@ -104,8 +104,8 @@ motherboard between the backup and the restore.
 
 1. Get the latest version from the FOG server (local network only) with
    **`Get-FogBackup.bat`**: double-click it, it downloads `FogBackup.exe`,
-   checks its hash (`version.json`) and puts it on the Desktop. Nothing to
-   install. Browsers block `.exe` files; the .bat is not blocked (a file
+   checks its hash (`version.json`) and puts it on the Desktop. Browsers
+   block `.exe` files; the .bat is not blocked (a file
    downloaded by PowerShell does not carry the "comes from the Internet"
    mark). Get the .bat itself from the server, at
    `http://192.0.2.10/fogbackup/Get-FogBackup.bat` (the server address is
@@ -116,7 +116,14 @@ motherboard between the backup and the restore.
    Invoke-WebRequest http://192.0.2.10/fogbackup/FogBackup.exe -OutFile $HOME\Desktop\FogBackup.exe
    ```
 
-2. Double-click, accept the administrator prompt.
+2. Double-click, accept the administrator prompt. The first time, FogBackup
+   **installs itself** in `C:\Program Files\FogBackup\` (shortcuts in the
+   Start menu and on the Desktop, entry in Windows Settings → Apps, where it
+   can be uninstalled; its settings and keys are kept), restarts from there
+   and deletes the downloaded copy. It then **updates itself**: at every
+   start, and when another FOG server is selected, a newer version published
+   on that server is downloaded, checked and installed, and FogBackup
+   restarts. It never goes back to an older version.
 3. The first time on this PC: **Settings** → paste the **access key** (it
    starts with `fog_`) → **Save**. It is encrypted by Windows for this PC
    only: on another PC, it must be entered again. If FogBackup was published
@@ -137,9 +144,9 @@ and **Back up now** stays greyed out until it is fixed.
 
 ![Home on the first start: access key not set](screenshots/home-first-start.png)
 
-The version number is shown at the bottom of the menu ("FogBackup 0.7.0"):
-compare it with `version.json` to know whether to download again. The green
-dot "FOG server connected" confirms the link.
+The version number is shown at the bottom of the menu ("FogBackup 0.11.2")
+and in **Settings → About** (description, author, links to the source code
+and to this guide). The green dot "FOG server connected" confirms the link.
 
 ## Home: is the PC ready?
 
@@ -380,8 +387,8 @@ work with Secure Boot on, with nothing more to do.
 ![PCs screen: one card per PC, a backup in progress first](screenshots/pcs.png)
 
 **PCs** menu. No need to open the FOG web interface to know where a PC
-stands. One card per PC known to FOG, those with an operation in progress
-first:
+stands. One card per PC known to FOG, on **every server** of the settings,
+those with an operation in progress first:
 
 - **the state**: operation in progress with its live bar (GB copied, time
   left), or outcome of the last one ("Restored", "Backed up", "… failed",
@@ -389,28 +396,56 @@ first:
 - **the markers**: "This PC", Secure Boot trusted ("trusts FOG"), network
   boot profile;
 - **its backups**: the five most recent with date, type (Windows + boot,
-  + data, Windows only, smaller disk) and size. The full name is shown on
-  hover;
+  + data, Windows only, smaller disk) and size, and a dot per FOG server
+  (green: stored, blue: copy in progress, struck through: in the trash). A
+  click opens the backup's details;
 - **"Restore this PC from another…"**: opens Restore another PC already set
   to this PC.
 
-The screen updates by itself. A backup is linked to a PC by its name, or
-because a task of that PC used it. Those that belong to no PC are listed in
-a "Not linked to a PC" card: the total at the top counts everything.
+An operation in progress names the server running it. A PC is recognised by
+its network card (MAC address) on every server: when it carries different
+names on different servers, its card says "Also named …". The screen
+updates by itself. A backup is linked to a PC by its name, or because a task
+of that PC used it. Those that belong to no PC are listed in a "Not linked
+to a PC" card: the total at the top counts everything.
 
-## Backup list and cleanup
+## Backup list, copies and trash
 
-**Backups** lists the backups of this PC with their type: "Windows + boot",
-"Windows only", "Smaller disk".
+**Backups** lists the backups with their type ("Windows + boot", "Windows
+only", "Smaller disk") and **one column per FOG server** of the settings:
+Stored, **+ Copy here** (copy to that server), copy in progress, Copy
+failed, In trash. "target" marks the selected server, where new backups go.
+Filter at the top: **All**, **By PC**, **This PC**.
 
-![Backups screen: the backups of this PC with their type](screenshots/backups.png)
+![Backups screen: the backups and where each one is stored](screenshots/backups.png)
 
+A click on a backup opens its **details** in a separate window, next to
+FogBackup: one card per server, with Restore…, Copy here and **Move to
+trash…**. The details follow the backup selected and close when the screen
+changes.
 
-Cleanup is done in the FOG web interface (`https://192.0.2.10/fog/management`,
-FOG administrator account): Images → tick the old images → **Delete**,
-accepting the deletion of the files. Never delete a folder of the image
-storage by hand. Keep at least the latest backup that has been **restored
-successfully** once.
+**Copy here** copies a backup to another FOG server (from the selected
+server if it has it, otherwise from the first one that has it). The
+receiving server copies the files itself and reads every one back to
+compare it with the original before the copy can be restored; nothing is
+ever overwritten, and the original is never changed. Count a few minutes
+per 10 GB.
+
+**Activity** shows everything that runs on the servers: backups, restores
+and copies in progress (with Cancel), failed copies (Retry or Discard) and
+the latest operations. The badge of the menu counts the operations in
+progress.
+
+**Deleting a backup**: in its details, **Move to trash…** on one server. It
+goes to the **trash of that server only** and stays there 30 days; the
+other servers keep their copy. Refused if the backup is protected in FOG
+or in use (backup, restore or copy in progress). For the most recent backup
+of a PC, a second confirmation is asked. The **Trash** screen (button at
+the top of Backups) puts it back (**Put back**) or deletes it at once
+(**Delete now…**, cannot be undone). Keep at least the latest backup that
+has been **restored successfully** once.
+
+Never delete a folder of the image storage by hand.
 
 ## Check that a restore really replaced drive C
 

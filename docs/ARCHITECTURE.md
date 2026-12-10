@@ -35,9 +35,11 @@ Numbers: the steps of one backup, described in
 
 ### On the Windows PC: FogBackup
 
-A single portable `FogBackup.exe` (C# WPF, .NET 10, self-contained), run as
-administrator. Nothing is installed on the PC. Source:
-[fogbackup/](../fogbackup/README.md).
+A single `FogBackup.exe` (C# WPF, .NET 10, self-contained), run as
+administrator. At its first start it installs itself in
+`C:\Program Files\FogBackup\`, then keeps itself up to date from the FOG
+server it is connected to (`/fogbackup/version.json`, SHA-256 checked).
+Source: [fogbackup/](../fogbackup/README.md).
 
 | What it does | How |
 | --- | --- |
@@ -48,7 +50,8 @@ administrator. Nothing is installed on the PC. Source:
 | Follows the task live | FOG's task list (state, percentage, GB, time left), on this PC or any other |
 | Secure Boot | has the PC enrol FOG's key once ("Trust FOG"), then marks it in FOG |
 | Restore another PC | prepares a deploy for a PC that no longer starts, from any working PC |
-| Overview | the **PCs** screen: every PC known to FOG, its last operation, its backups |
+| Overview | the **PCs** screen: every PC known to every FOG server of the settings (merged by MAC address), its last operation, its backups |
+| Several servers | the **Backups** screen: one column per server; **Copy here** asks the receiving server to copy a backup (`fogx-copy`); **Move to trash** deletes a backup on one server (`fogx-trash` keeps it 30 days); **Activity** follows the operations of every server |
 
 FogBackup only talks to the FOG server: HTTPS to the API (`https://<server>/fog/host`, `/fog/image`, `/fog/task`…)
 and to the fogx state files (`/fogx-status/*.json`), with the FOG server's
@@ -109,7 +112,9 @@ differs).
 | `fogx-pxe-sync` | every 10 s (systemd timer) | turns the `fogx_pxe=` host argument (standard, Secure Boot, old iPXE for picky firmware) into dnsmasq tags; publishes `/fogx-status/pxe.json` |
 | `fogx-clear-wipe` | every minute (cron) | removes the one-shot host arguments (`fogx_wipe`, `fogx_data`, `fogx_restore_data`, `sbmokpw`) from any host without a running task, so that a forgotten wipe never applies to a later task |
 | `fogx-shrink` | on demand (`sudo fogx-shrink <image>`) | builds a reduced copy `…-small` of an image, on the server, for a smaller disk; progress in `/fogx-status/<image>.json` |
-| `fogx-events` | every 15 s (systemd timer) | writes the last task events (start, end, failure, durations) to `/fogx-status/events.json`, for notifications |
+| `fogx-events` | every 15 s (systemd timer) | writes the last task events (start, end, failure, durations) and copy outcomes to `/fogx-status/events.json`, for notifications and FogBackup's Activity |
+| `fogx-copy` | every 15 s (systemd timer) | copies to this server a backup of another FOG server when FogBackup asks for it: read-only NFS from the source's storage, every file read back and compared (SHA-256), nothing overwritten; progress in `/fogx-status/copy-<id>.json` |
+| `fogx-trash` | every 15 s (systemd timer) | moves the folder of a deleted image record to `<storage>/.fogx-trash/<key>`, deletes it for good after 30 days, runs FogBackup's Put back / Delete now requests; state in `/fogx-status/trash.json` |
 | `fog.postinit` + `fogx.sh` | at every task, inside FOS | the extension described above, copied to the storage |
 | `/fogbackup/` (web folder) | static files | `FogBackup.exe`, `version.json` (version, SHA-256), `Get-FogBackup.bat`; published by `fogbackup/tools/publish-vm.sh` |
 
@@ -227,7 +232,13 @@ the host. The firmware's own Secure Boot keys are never modified.
   stored encrypted by Windows (DPAPI) for that PC only. It is never in the
   repository, never in a file shipped with FogBackup.
 - **Pinned server.** FogBackup trusts only the FOG server's root
-  certificate, embedded at build time or imported in Settings.
+  certificate, embedded at build time or imported in Settings. Its updates
+  come from that server only, over the same pinned HTTPS, and their SHA-256
+  is checked against `version.json` before the exe is replaced.
+- **Nothing deleted at once.** A backup deleted in FogBackup goes to the
+  trash of its server for 30 days (`fogx-trash`); copies between servers
+  never overwrite anything and never modify the original. Neither needs
+  more FOG rights than the role already has.
 - **Nothing happens without a click.** Up to **Restart now** / **Restart and
   restore**, FogBackup has only prepared FOG; cancelling leaves the PC as it
   was.
