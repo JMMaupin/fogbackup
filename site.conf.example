@@ -1,5 +1,8 @@
 # site.conf — the values of one installation.
 # Copy this file to site.conf (never committed: see .gitignore) and edit it.
+# With several FOG servers: one file per server on the development PC
+# (site.conf, site-travel.conf...), all ignored by git; publish-vm.sh takes the
+# file as its argument.
 # Shell syntax: read by the scripts on the development PC (Git Bash) and by
 # fos-extension/server/install.sh on the FOG server.
 # The addresses below are documentation examples (RFC 5737), not defaults.
@@ -8,7 +11,8 @@
 # FOG server (Debian VM) address on the LAN. PCs boot from it over the network.
 FOG_SERVER_IP=192.0.2.10
 # Optional: name of this server, shown by FogBackup on PCs that download it from
-# here ("Office", "Travel"...). Empty: its address. No quote nor backslash.
+# here ("Office", "Travel"...); written into version.json by publish-vm.sh.
+# Empty: its address. No quotes or backslashes.
 FOG_SERVER_NAME=
 # LAN netmask, used by the proxy DHCP (dnsmasq) that serves the network boot.
 LAN_NETMASK=255.255.255.0
@@ -21,13 +25,16 @@ LAN_NETMASK=255.255.255.0
 #          the network gets no answer.
 #   all    every PC that boots on the network (FOG menu for all): one FOG
 #          server on the LAN only.
+# Applied by install.sh: run it again after a change.
 PXE_FILTER=tasks
 # Hours after which a task still waiting no longer makes this server answer
-# its PC (the task is kept and reported to FogBackup as stale).
+# its PC (the task is kept and reported to FogBackup as stale). 1 to 720.
 PXE_TASK_TTL=24
 
 # ---------------------------------------------------------------- SSH from the development PC
-# Account on the FOG server used by fogbackup/tools/publish-vm.sh (needs sudo).
+# Account on the FOG server used by fogbackup/tools/publish-vm.sh (needs sudo
+# without a password). publish-vm.sh never asks a question: connect once by hand
+# first (ssh -i <key> <account>) to accept the server's host key.
 FOG_SSH=fogadmin@192.0.2.10
 FOG_SSH_KEY=~/.ssh/id_ed25519
 # Optional: name under which the server's host key is stored in known_hosts.
@@ -35,24 +42,24 @@ FOG_SSH_HOSTKEY_ALIAS=
 
 # ---------------------------------------------------------------- image storage
 # local: images on a disk of the FOG server itself (FOG's own storage node,
-#        for example a large VHDX on a Hyper-V host) ;
+#        for example a large VHDX on a Hyper-V host);
 # nfs:   images on a NAS share; the NAS is FOG's storage node.
 STORAGE=local
 # Where the images are, seen from the FOG server: FOG's /images when local,
 # the mount point of the NAS share when nfs. fogx is loaded by FOS from
 # $IMAGES_DIR/dev/postinitscripts.
 IMAGES_DIR=/images
-# nfs only: the NAS export, "address:/path".
+# nfs only: the NAS export, "address:/path", for example
+# 192.0.2.20:/path/to/fog-images.
 NFS_EXPORT=
 
 # ---------------------------------------------------------------- FogBackup
-# FOG's root certificate authority, embedded in FogBackup.exe so that it trusts
-# this server only. Download it from https://<FOG_SERVER_IP>/fog/management/other/ca.cert.der
-# Path relative to the repository root, or absolute. Empty: FogBackup asks for it
-# in Settings.
+# Optional: FOG's root certificate authority, embedded in FogBackup.exe for this
+# server. Download it from https://<FOG_SERVER_IP>/fog/management/other/ca.cert.der
+# Path relative to the repository root, or absolute. Empty: no embedded
+# authority; FogBackup takes it from the server it was downloaded from, or with
+# "Get from server" in Settings.
 FOG_ROOT_CA=fog-root-ca.cer
 
-# ---------------------------------------------------------------- notifications (optional)
-# notify/fog_notify.py relays FOG events (backup started, finished, failed) to
-# an HTTP endpoint. Leave empty to disable.
-NOTIFY_URL=
+# Notifications (optional): notify/fog_notify.py takes its settings from its
+# own environment (notify/compose.yaml), not from this file.

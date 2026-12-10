@@ -109,7 +109,7 @@ public sealed class AppState : IDisposable
         }
         try
         {
-            Fog = Demo.On ? Demo.Client(token) : new FogClient(new Uri(Server.Url), token, Server.LoadRootCa());
+            Fog = Demo.On ? Demo.Client(token, Server.Url) : new FogClient(new Uri(Server.Url), token, Server.LoadRootCa());
             ServerVersion = await Fog.GetServerVersionAsync();
             if (HasAccessKey && PrimaryMac != null)
             {
@@ -221,7 +221,7 @@ public sealed class AppState : IDisposable
     }
 
     public static FogClient ClientFor(ServerProfile p) =>
-        Demo.On ? Demo.Client(Demo.AccessKey) : new FogClient(new Uri(p.Url), p.ReadToken(), p.LoadRootCa());
+        Demo.On ? Demo.Client(Demo.AccessKey, p.Url) : new FogClient(new Uri(p.Url), p.ReadToken(), p.LoadRootCa());
 
     // Guard before any task: does this PC already have a task (or a Secure Boot
     // enrolment) on another server? Read from each reachable server's pxe.json,

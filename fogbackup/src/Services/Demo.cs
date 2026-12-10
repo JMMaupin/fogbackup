@@ -6,9 +6,9 @@ using FogBackup.Models;
 
 namespace FogBackup.Services;
 
-// Demo mode ("--demo", "--screenshots <folder>"): a made-up PC and a made-up
-// FOG server answered in memory, to show and document every screen without a
-// real installation. Addresses are documentation ones (RFC 5737, RFC 7042),
+// Demo mode ("--demo", "--screenshots <folder>"): a made-up PC and two made-up
+// FOG servers ("Office" and "Travel", each with its own content) answered in
+// memory, to show and document every screen without a real installation. Addresses are documentation ones (RFC 5737, RFC 7042),
 // names are invented. In this mode nothing is changed on the PC: no restart,
 // no network boot, no power setting, no settings file written.
 public static class Demo
@@ -16,7 +16,9 @@ public static class Demo
     public static bool On { get; set; }
 
     public const string ServerUrl = "https://192.0.2.10/fog";
+    public const string TravelUrl = "https://192.0.2.20/fog";
     const string ServerIp = "192.0.2.10";
+    const string TravelIp = "192.0.2.20";
     const string PcIp = "192.0.2.25";
     public const string Mac = "00:00:5e:00:53:01";
     const string Token = "fog_demo_access_key_0000";
@@ -78,7 +80,7 @@ public static class Demo
         [
             new() { Name = "Office", Url = ServerUrl, RootCaBase64 = "demo", RootCaName = "FOG Server CA",
                     ProtectedToken = Current.AccessKey ? "demo" : null },
-            new() { Name = "Travel", Url = "https://192.0.2.20/fog", RootCaBase64 = "demo", RootCaName = "FOG Server CA",
+            new() { Name = "Travel", Url = TravelUrl, RootCaBase64 = "demo", RootCaName = "FOG Server CA",
                     ProtectedToken = "demo" },
         ],
         Selected = "Office",
@@ -87,7 +89,12 @@ public static class Demo
     // Made-up fingerprint of the demo server's authority
     public const string CaFingerprint = "3F:9C:21:A7:5E:08:D4:6B:90:1F:C3:7A:2E:58:B6:04:D1:8E:63:F2:0A:9B:47:C5:E8:12:7D:36:AF:50:C9:84";
 
-    public static FogClient Client(string? token) => new(new Uri(ServerUrl), token, new FakeFog());
+    // Client of one of the two made-up servers, chosen by its address
+    public static FogClient Client(string? token, string? url = null)
+    {
+        var travel = url != null && url.Contains(TravelIp);
+        return new(new Uri(travel ? TravelUrl : ServerUrl), token, new FakeFog(travel ? travelWorld : office));
+    }
 
     // ------------------------------------------------------------ the FOG server
 
@@ -96,9 +103,20 @@ public static class Demo
     sealed record Job(int Id, int HostId, int TypeId, int StateId, int ImageId, DateTime Changed,
                       double Percent = 0, string Copied = "", string Total = "", string Remaining = "");
 
-    static readonly List<Host> hosts = [];
-    static readonly List<Image> images = [];
-    static readonly List<Job> jobs = [];
+    // Content of one made-up server
+    sealed class World
+    {
+        public readonly List<Host> Hosts = [];
+        public readonly List<Image> Images = [];
+        public readonly List<Job> Jobs = [];
+        public JsonObject Trash = new();
+        public JsonArray Events = new();
+        // Progress of the copies to this server (fogx-copy), by image id
+        public readonly Dictionary<int, JsonObject> Copies = [];
+        public void Clear() { Hosts.Clear(); Images.Clear(); Jobs.Clear(); Copies.Clear(); Trash = new(); Events = new(); }
+    }
+
+    static readonly World office = new(), travelWorld = new();
     static readonly object gate = new();
 
     // Fresh made-up data for a scene (the date of each item follows the clock)
@@ -109,9 +127,11 @@ public static class Demo
         const long GB = 1_000_000_000;
         lock (gate)
         {
-            hosts.Clear();
-            images.Clear();
-            jobs.Clear();
+            office.Clear();
+            travelWorld.Clear();
+            var hosts = office.Hosts;
+            var images = office.Images;
+            var jobs = office.Jobs;
             var sb = scene.SecureBoot ? "fogx_pxe=secureboot " : "";
             if (scene.Registered)
                 hosts.Add(new(1, "office-pc", Mac, 11, $"fogx=os {sb}fogx_disk=6a1f9c2e-4b7d-4e3a-9f81-2c5d7e9a0b13"));
@@ -142,11 +162,87 @@ public static class Demo
             jobs.Add(new(102, 2, FogClient.TaskCapture, FogTask.Complete, 21, now.AddDays(-6).Date.AddHours(18.2)));
             jobs.Add(new(103, 3, FogClient.TaskCapture, FogTask.InProgress, 31, now.AddMinutes(-2), 42.6, "201.3 GiB", "472.4 GiB", "00:06:40"));
             jobs.Add(new(104, 4, FogClient.TaskDeploy, FogTask.Complete, 42, now.AddMinutes(-140)));
+
+            // Trash of Office (fogx-trash, 0.11.0): a backup set aside 3 days ago
+            office.Trash = TrashJson(new JsonObject
+            {
+                ["key"] = $"{now.AddDays(-3):yyyyMMdd}-093000-test-pc-os-{now.AddDays(-38):yyyy-MM-dd}-0910",
+                ["name"] = $"test-pc-os-{now.AddDays(-38):yyyy-MM-dd}-0910",
+                ["path"] = $"test-pc-os-{now.AddDays(-38):yyyy-MM-dd}-0910", ["description"] = "Before the BIOS update. Windows + system partitions (fogx), data excluded",
+                ["created"] = FakeFog.Utc(now.AddDays(-38)), ["partition_type"] = 1, ["group"] = 1,
+                ["size"] = 24_800_000_000L, ["deleted"] = now.AddDays(-3).ToString("s"),
+                ["purge_after"] = now.AddDays(27).ToString("s"),
+            });
+            office.Events = new JsonArray(
+                Event(2, "restore", "done", $"test-pc-os-{now.AddDays(-2):yyyy-MM-dd}-1105-small", "test-pc", now.AddMinutes(-140), 11),
+                Event(1, "backup", "done", $"office-pc-os-{now.AddDays(-3):yyyy-MM-dd}-1830", "office-pc", now.AddDays(-3).Date.AddHours(18.9), 24));
+
+            // Travel: the travel server. It knows the laptop under another name,
+            // lacks the newest backup of this PC (copy in progress), has a
+            // failed copy, a backup of its own and its own trash.
+            var t = travelWorld;
+            if (scene.Registered)
+                t.Hosts.Add(new(1, "office-pc", Mac, 51, $"fogx=os {sb}fogx_disk=6a1f9c2e-4b7d-4e3a-9f81-2c5d7e9a0b13"));
+            t.Hosts.Add(new(2, "laptop-1", "00:00:5e:00:53:02", 55, "fogx=os fogx_pxe=secureboot", "mok"));
+            t.Hosts.Add(new(3, "test-pc", "00:00:5e:00:53:04", 54, "fogx=os"));
+            const string copied = "Copied from Office on {0:yyyy-MM-dd}. Windows + system partitions (fogx), data excluded";
+            if (scene.Registered)
+            {
+                t.Images.Add(new(51, $"office-pc-os-{now.AddDays(-17):yyyy-MM-dd}-1210", string.Format(copied, now.AddDays(-16)), now.AddDays(-17).Date.AddHours(12.17), 71 * GB));
+                t.Images.Add(new(52, $"office-pc-os-{now.AddDays(-3):yyyy-MM-dd}-1830",
+                    $"[fogx-copy] src={ServerIp}:/images from=Office\nBefore the graphics driver update. Windows + system partitions (fogx), data excluded",
+                    now.AddDays(-3).Date.AddHours(18.5), 0));
+                t.Copies[52] = CopyJson("running", "copying", 46, "", 74 * GB, 34 * GB, 540, now);
+            }
+            t.Images.Add(new(53, $"laptop-01-os-{now.AddDays(-6):yyyy-MM-dd}-1745",
+                $"[fogx-copy-failed] src={ServerIp}:/images from=Office\nWindows + system partitions (fogx), data excluded",
+                now.AddDays(-6).Date.AddHours(17.75), 0));
+            t.Copies[53] = CopyJson("failed", "verify", 100, "d1p4.img: the copy differs from the original (SHA-256)", 38 * GB, 38 * GB, null, now.AddMinutes(-55));
+            t.Images.Add(new(54, $"test-pc-os-{now.AddDays(-2):yyyy-MM-dd}-1105", string.Format(copied, now.AddDays(-1)), now.AddDays(-2).Date.AddHours(11.08), 23 * GB));
+            t.Images.Add(new(55, $"laptop-1-os-{now.AddDays(-1):yyyy-MM-dd}-2015", "On the road, before the presentation. Windows + system partitions (fogx), data excluded", now.AddDays(-1).Date.AddHours(20.25), 39 * GB));
+            t.Jobs.Add(new(201, 2, FogClient.TaskCapture, FogTask.Complete, 55, now.AddDays(-1).Date.AddHours(20.6)));
+            t.Trash = TrashJson(new JsonObject
+            {
+                ["key"] = $"{now.AddDays(-9):yyyyMMdd}-181500-laptop-1-os-{now.AddDays(-40):yyyy-MM-dd}-0730",
+                ["name"] = $"laptop-1-os-{now.AddDays(-40):yyyy-MM-dd}-0730",
+                ["path"] = $"laptop-1-os-{now.AddDays(-40):yyyy-MM-dd}-0730", ["description"] = "Windows + system partitions (fogx), data excluded",
+                ["created"] = FakeFog.Utc(now.AddDays(-40)), ["partition_type"] = 1, ["group"] = 1,
+                ["size"] = 36_500_000_000L, ["deleted"] = now.AddDays(-9).ToString("s"),
+                ["purge_after"] = now.AddDays(21).ToString("s"),
+            });
+            t.Events = new JsonArray(
+                Event(6, "copy", "started", $"office-pc-os-{now.AddDays(-3):yyyy-MM-dd}-1830", "", now.AddMinutes(-9), null, "Office"),
+                Event(5, "copy", "failed", $"laptop-01-os-{now.AddDays(-6):yyyy-MM-dd}-1745", "", now.AddMinutes(-55), 14, "Office"),
+                Event(4, "backup", "done", $"laptop-1-os-{now.AddDays(-1):yyyy-MM-dd}-2015", "laptop-1", now.AddDays(-1).Date.AddHours(20.6), 21),
+                Event(3, "copy", "done", $"test-pc-os-{now.AddDays(-2):yyyy-MM-dd}-1105", "", now.AddDays(-1).Date.AddHours(10), 6, "Office"));
         }
     }
 
+    static JsonObject TrashJson(JsonObject item) => new()
+    {
+        ["items"] = new JsonArray(item),
+        ["recent"] = new JsonArray(new JsonObject
+        {
+            ["time"] = item["deleted"]!.GetValue<string>(), ["action"] = "trashed",
+            ["name"] = item["name"]!.GetValue<string>(), ["size"] = item["size"]!.GetValue<long>(),
+        }),
+        ["results"] = new JsonArray(),
+    };
+
+    static JsonObject Event(int id, string kind, string state, string image, string host, DateTime time, int? minutes, string source = "") => new()
+    {
+        ["id"] = id, ["kind"] = kind, ["state"] = state, ["image"] = image, ["host"] = host,
+        ["time"] = time.ToString("s"), ["minutes"] = minutes, ["source"] = source,
+    };
+
+    static JsonObject CopyJson(string state, string step, int percent, string message, long total, long done, int? eta, DateTime updated) => new()
+    {
+        ["state"] = state, ["step"] = step, ["percent"] = percent, ["message"] = message,
+        ["bytes_total"] = total, ["bytes_done"] = done, ["eta"] = eta, ["updated"] = updated.ToString("s"),
+    };
+
     // Answers the FOG REST API calls of FogClient, as FOG 1.6 would
-    sealed class FakeFog : HttpMessageHandler
+    sealed class FakeFog(World w) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
@@ -156,8 +252,11 @@ public static class Demo
                 return Answer(req.Method, req.RequestUri!, body);
         }
 
-        static HttpResponseMessage Answer(HttpMethod method, Uri uri, JsonNode? body)
+        HttpResponseMessage Answer(HttpMethod method, Uri uri, JsonNode? body)
         {
+            var hosts = w.Hosts;
+            var images = w.Images;
+            var jobs = w.Jobs;
             var path = uri.AbsolutePath.TrimEnd('/');
             var filter = Uri.UnescapeDataString(uri.Query).Split("filter=").ElementAtOrDefault(1) ?? "";
             var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -191,41 +290,16 @@ public static class Demo
                         ["attempts"] = 3, ["firmware"] = "uefi64", ["host"] = "",
                     }),
                 });
-            // Trash (fogx-trash, 0.11.0): a backup set aside 3 days ago
             if (path == "/fogx-status/trash.json")
-                return Ok(new JsonObject
-                {
-                    ["items"] = new JsonArray(new JsonObject
-                    {
-                        ["key"] = "20261207-093000-test-pc-os-2026-11-02-0910", ["name"] = "test-pc-os-2026-11-02-0910",
-                        ["path"] = "test-pc-os-2026-11-02-0910", ["description"] = "Windows + boot. Before the BIOS update.",
-                        ["created"] = Utc(DateTime.Now.AddDays(-38)), ["partition_type"] = 1, ["group"] = 1,
-                        ["size"] = 24_800_000_000L, ["deleted"] = DateTime.Now.AddDays(-3).ToString("s"),
-                        ["purge_after"] = DateTime.Now.AddDays(27).ToString("s"),
-                    }),
-                    ["recent"] = new JsonArray(new JsonObject
-                    {
-                        ["time"] = DateTime.Now.AddDays(-3).ToString("s"), ["action"] = "trashed",
-                        ["name"] = "test-pc-os-2026-11-02-0910", ["size"] = 24_800_000_000L,
-                    }),
-                    ["results"] = new JsonArray(),
-                });
+                return Ok(w.Trash.DeepClone());
             // Recent events (fogx-events)
             if (path == "/fogx-status/events.json")
-                return Ok(new JsonObject
-                {
-                    ["events"] = new JsonArray(
-                        new JsonObject
-                        {
-                            ["id"] = 2, ["kind"] = "restore", ["state"] = "done", ["image"] = "test-pc-os-2026-12-08-1105-small",
-                            ["host"] = "test-pc", ["time"] = DateTime.Today.AddHours(9.25).ToString("s"), ["minutes"] = 11, ["source"] = "",
-                        },
-                        new JsonObject
-                        {
-                            ["id"] = 1, ["kind"] = "backup", ["state"] = "done", ["image"] = "office-pc-os-2026-12-07-1830",
-                            ["host"] = "office-pc", ["time"] = DateTime.Today.AddDays(-3).AddHours(18.9).ToString("s"), ["minutes"] = 24, ["source"] = "",
-                        }),
-                });
+                return Ok(new JsonObject { ["events"] = w.Events.DeepClone() });
+            // fogx-copy installed (sign of life) and progress of each copy
+            if (path == "/fogx-status/copy-service.json")
+                return Ok(new JsonObject { ["updated"] = DateTime.Now.ToString("s") });
+            if (path.StartsWith("/fogx-status/copy-") && int.TryParse(path[18..].Replace(".json", ""), out var cid0))
+                return w.Copies.TryGetValue(cid0, out var cs) ? Ok(cs.DeepClone()) : new HttpResponseMessage(HttpStatusCode.NotFound);
             if (path == "/fogx-status/proxies.json")
                 return Ok(new JsonObject { ["checked"] = DateTime.Now.AddMinutes(-20).ToString("s"), ["proxies"] = new JsonArray() });
             if (parts.Length == 2 && parts[0] == "fogx-status")
@@ -323,7 +397,7 @@ public static class Demo
             ["imageID"] = j.ImageId, ["stateChangedTime"] = Utc(j.Changed), ["checkInTime"] = Utc(j.Changed),
         };
 
-        static string Utc(DateTime local) => local.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        public static string Utc(DateTime local) => local.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss");
 
         static int Num(JsonNode? n) => n != null && int.TryParse(n.ToString(), out var v) ? v : 0;
 

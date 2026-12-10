@@ -133,12 +133,16 @@ public partial class MainWindow : Window
     internal static void SaveSnapshot(Window win, string file)
     {
         var root = (FrameworkElement)win.Content;
+        // RenderTargetBitmap draws the content at its offset in the window: its
+        // margin is part of the image (otherwise the right and bottom are cut)
+        var m = root.Margin;
+        var (width, height) = (root.ActualWidth + m.Left + m.Right, root.ActualHeight + m.Top + m.Bottom);
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            (int)width, (int)height, 96, 96, PixelFormats.Pbgra32);
         var bg = new DrawingVisual();
         using (var dc = bg.RenderOpen())
             dc.DrawRectangle(win.TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? Brushes.White, null,
-                new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+                new Rect(0, 0, width, height));
         bmp.Render(bg);
         bmp.Render(root);
         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="720" viewBox="0 0 1400 720" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="780" viewBox="0 0 1400 780" font-family="Segoe UI, Arial, sans-serif" font-size="13">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
@@ -29,68 +29,72 @@
       .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
     </style>
   </defs>
-  <rect width="1400" height="720" fill="#ffffff"/>
+  <rect width="1400" height="780" fill="#ffffff"/>
   <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">Network boot: how a PC reaches FOG</text>
-  <text x="30" y="56" class="s">Time flows downwards. The LAN keeps its own DHCP server; the FOG VM only tells PXE clients which file to boot.</text>
+  <text x="30" y="56" class="s">Time flows downwards. The LAN keeps its own DHCP server; the FOG server only tells PXE clients which file to boot, and only to PCs that have a task on it.</text>
   <rect x="35" y="74" width="230" height="58" rx="8" class="hw" />
   <text x="150" y="98" class="bt" text-anchor="middle">This PC</text>
   <text x="150" y="117" class="s" text-anchor="middle">firmware → iPXE → FOS</text>
-  <path d="M150,132 L150,660" class="thin"/>
+  <path d="M150,132 L150,720" class="thin"/>
   <rect x="325" y="74" width="230" height="58" rx="8" class="native" />
   <text x="440" y="98" class="bt" text-anchor="middle">DHCP server of the LAN</text>
   <text x="440" y="117" class="s" text-anchor="middle">box, router or NAS</text>
-  <path d="M440,132 L440,660" class="thin"/>
+  <path d="M440,132 L440,720" class="thin"/>
   <rect x="605" y="74" width="230" height="58" rx="8" class="fogx" />
-  <text x="720" y="98" class="bt" text-anchor="middle">Proxy DHCP</text>
-  <text x="720" y="117" class="s" text-anchor="middle">dnsmasq on the FOG VM (fogx)</text>
-  <path d="M720,132 L720,660" class="thin"/>
+  <text x="720" y="98" class="bt" text-anchor="middle">Proxy DHCP + PXE filter</text>
+  <text x="720" y="117" class="s" text-anchor="middle">dnsmasq on the FOG server (fogx)</text>
+  <path d="M720,132 L720,720" class="thin"/>
   <rect x="875" y="74" width="230" height="58" rx="8" class="native" />
   <text x="990" y="98" class="bt" text-anchor="middle">FOG: TFTP and web</text>
-  <text x="990" y="117" class="s" text-anchor="middle">boot files, iPXE menu, API</text>
-  <path d="M990,132 L990,660" class="thin"/>
+  <text x="990" y="117" class="s" text-anchor="middle">boot files, iPXE, API</text>
+  <path d="M990,132 L990,720" class="thin"/>
   <rect x="1135" y="74" width="230" height="58" rx="8" class="native" />
   <text x="1250" y="98" class="bt" text-anchor="middle">Image storage</text>
   <text x="1250" y="117" class="s" text-anchor="middle">FOG disk or NAS (NFS)</text>
-  <path d="M1250,132 L1250,660" class="thin"/>
-  <rect x="142" y="160" width="16" height="190" rx="3" class="hw" />
-  <text x="134" y="259.0" class="s" text-anchor="end">UEFI firmware</text>
-  <rect x="142" y="382" width="16" height="138" rx="3" class="fogx" />
-  <text x="134" y="455.0" class="s" text-anchor="end">iPXE</text>
-  <rect x="142" y="552" width="16" height="98" rx="3" class="app" />
-  <text x="134" y="605.0" class="s" text-anchor="end">FOS + fogx</text>
-  <path d="M158,180 L718,180" class="line"/>
-  <circle cx="172" cy="166" r="10" fill="#0f172a"/>
-  <text x="172" y="170" class="numt">1</text>
-  <text x="190" y="171" class="t halo">DHCP request of a PXE client (broadcast: everyone hears it)</text>
-  <circle cx="440" cy="180" r="4" fill="#334155"/>
-  <path d="M432,240 L152,240" class="line"/>
+  <path d="M1250,132 L1250,720" class="thin"/>
+  <rect x="142" y="220" width="16" height="190" rx="3" class="hw" />
+  <text x="134" y="319.0" class="s" text-anchor="end">UEFI firmware</text>
+  <rect x="142" y="442" width="16" height="138" rx="3" class="native" />
+  <text x="134" y="515.0" class="s" text-anchor="end">iPXE</text>
+  <rect x="142" y="612" width="16" height="98" rx="3" class="fogx" />
+  <text x="134" y="665.0" class="s" text-anchor="end">FOS + fogx</text>
+  <circle cx="738" cy="166" r="10" fill="#0f172a"/>
+  <text x="738" y="170" class="numt">0</text>
+  <text x="756" y="171" class="t halo">fogx-pxe-sync (every 10 s): this PC has a task here →</text>
+  <text x="756" y="189" class="xs halo">its MAC address goes on the list of PCs the proxy answers</text>
+  <path d="M158,240 L718,240" class="line"/>
   <circle cx="172" cy="226" r="10" fill="#0f172a"/>
-  <text x="172" y="230" class="numt">2</text>
-  <text x="190" y="231" class="t halo">an IP address, as for any device</text>
-  <path d="M712,300 L152,300" class="line"/>
+  <text x="172" y="230" class="numt">1</text>
+  <text x="190" y="231" class="t halo">DHCP request of a PXE client (broadcast: everyone hears it)</text>
+  <circle cx="440" cy="240" r="4" fill="#334155"/>
+  <path d="M432,300 L152,300" class="line"/>
   <circle cx="172" cy="286" r="10" fill="#0f172a"/>
-  <text x="172" y="290" class="numt">3</text>
-  <text x="190" y="291" class="t halo">the boot file of this PC&#x27;s profile, no address</text>
-  <text x="190" y="316" class="xs halo">standard: snponly.efi · Secure Boot: Microsoft-signed shim + signed iPXE</text>
-  <path d="M158,400 L988,400" class="line"/>
-  <circle cx="172" cy="386" r="10" fill="#0f172a"/>
-  <text x="172" y="390" class="numt">4</text>
-  <text x="190" y="391" class="t halo">TFTP: download the boot file → iPXE starts</text>
+  <text x="172" y="290" class="numt">2</text>
+  <text x="190" y="291" class="t halo">an IP address, as for any device</text>
+  <path d="M712,360 L152,360" class="line"/>
+  <circle cx="172" cy="346" r="10" fill="#0f172a"/>
+  <text x="172" y="350" class="numt">3</text>
+  <text x="190" y="351" class="t halo">on the list: the boot file of this PC&#x27;s profile, no address</text>
+  <text x="190" y="376" class="xs halo">not on the list: no answer, the PC starts from its disk · standard: snponly.efi · Secure Boot: shim + signed iPXE</text>
   <path d="M158,460 L988,460" class="line"/>
   <circle cx="172" cy="446" r="10" fill="#0f172a"/>
-  <text x="172" y="450" class="numt">5</text>
-  <text x="190" y="451" class="t halo">HTTP: boot.php?mac=… → is a task queued for me?</text>
-  <path d="M982,510 L152,510" class="line"/>
-  <circle cx="172" cy="496" r="10" fill="#0f172a"/>
-  <text x="172" y="500" class="numt">6</text>
-  <text x="190" y="501" class="t halo">yes: FOS kernel and init (HTTP) · no task: the FOG menu</text>
-  <path d="M158,580 L1248,580" class="line"/>
-  <circle cx="172" cy="566" r="10" fill="#0f172a"/>
-  <text x="172" y="570" class="numt">7</text>
-  <text x="190" y="571" class="t halo">NFS: mount the images; fog.postinit loads fogx; copy the partitions</text>
-  <path d="M158,640 L988,640" class="line"/>
+  <text x="172" y="450" class="numt">4</text>
+  <text x="190" y="451" class="t halo">TFTP: download the boot file → iPXE starts</text>
+  <path d="M158,520 L988,520" class="line"/>
+  <circle cx="172" cy="506" r="10" fill="#0f172a"/>
+  <text x="172" y="510" class="numt">5</text>
+  <text x="190" y="511" class="t halo">HTTP: boot.php?mac=… → is a task queued for me?</text>
+  <path d="M982,570 L152,570" class="line"/>
+  <circle cx="172" cy="556" r="10" fill="#0f172a"/>
+  <text x="172" y="560" class="numt">6</text>
+  <text x="190" y="561" class="t halo">yes: FOS kernel and init (HTTP)</text>
+  <path d="M158,640 L1248,640" class="line"/>
   <circle cx="172" cy="626" r="10" fill="#0f172a"/>
-  <text x="172" y="630" class="numt">8</text>
-  <text x="190" y="631" class="t halo">progress reports, then &quot;task complete&quot; → the PC restarts into Windows</text>
-  <text x="30" y="698" class="s">What you must not do: enable the PXE options of the LAN&#x27;s DHCP server, or run a second DHCP server. Network boot works on the local network only.</text>
+  <text x="172" y="630" class="numt">7</text>
+  <text x="190" y="631" class="t halo">NFS: mount the images; fog.postinit loads fogx; copy the partitions</text>
+  <path d="M158,700 L988,700" class="line"/>
+  <circle cx="172" cy="686" r="10" fill="#0f172a"/>
+  <text x="172" y="690" class="numt">8</text>
+  <text x="190" y="691" class="t halo">progress reports, then &quot;task complete&quot; → the PC restarts into Windows</text>
+  <text x="30" y="758" class="s">What you must not do: enable the PXE options of the LAN&#x27;s DHCP server, or run a second DHCP server. Several FOG servers can share the LAN when each filters (PXE_FILTER=tasks).</text>
 </svg>

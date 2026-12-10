@@ -4,7 +4,7 @@ using System.Net.Sockets;
 namespace FogBackup.Services;
 
 // State of a backup on a server (columns of Backups, dots of PCs)
-public enum Presence { Stored, Missing, Copying, CopyFailed, InTrash, MovingToTrash, PuttingBack, Offline }
+public enum Presence { Stored, Missing, Copying, CopyFailed, InTrash, MovingToTrash, PuttingBack, Offline, Capturing }
 
 // What a server knows about a backup
 public sealed record ServerCell(ServerProfile Server, Presence State, FogImage? Image, CopyStatus? Copy, TrashItem? Trash)
@@ -18,6 +18,7 @@ public sealed record ServerCell(ServerProfile Server, Presence State, FogImage? 
         Presence.InTrash => "In trash",
         Presence.MovingToTrash => "Moving to trash…",
         Presence.PuttingBack => "Putting back…",
+        Presence.Capturing => "Backing up…",
         _ => "Offline",
     };
 }
@@ -362,7 +363,9 @@ public sealed class Catalog : IDisposable
         }
         if (img != null)
         {
-            if (!img.IsInCopy) return new(s.Profile, Presence.Stored, img, null, null);
+            if (!img.IsInCopy)
+                return new(s.Profile, s.Active.Any(t => t.ImageId == img.Id && t.TypeId == FogClient.TaskCapture)
+                    ? Presence.Capturing : Presence.Stored, img, null, null);
             s.Copies.TryGetValue(img.Id, out var st);
             return new(s.Profile, img.CopyFailed ? Presence.CopyFailed : Presence.Copying, img, st, null);
         }

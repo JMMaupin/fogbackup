@@ -213,6 +213,8 @@ public partial class BackupsView : UserControl
                 return Ui.Text("Moving to trash…", 12, 0.7);
             case Presence.PuttingBack:
                 return Ui.Text("Putting back…", 12, 0.7);
+            case Presence.Capturing:
+                return Ui.Link(Ui.Text("Backing up…", 12, 0.85), () => Open(e), $"{e.Name}: backup in progress on {s.Profile.DisplayName}");
             default:
                 var off = Ui.Text("—", 13, 0.5);
                 off.ToolTip = $"{s.Profile.DisplayName}: {s.Why}";

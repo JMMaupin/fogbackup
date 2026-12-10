@@ -4,8 +4,8 @@ Back up and restore **Windows and its boot partitions**, without the data
 partitions, the way Paragon or similar imaging tools do, on top of
 [FOG Project](https://fogproject.org/) 1.6.1. Two parts:
 
-- **FogBackup**, a portable Windows application: the only thing users
-  open;
+- **FogBackup**, a Windows application that installs itself and keeps
+  itself up to date from the FOG server: the only thing users open;
 - **fogx**, an extension of FOG: a few files loaded into FOS during each
   task, and a few scripts on the FOG server.
 
@@ -41,13 +41,15 @@ and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
   the PC is ready (UEFI, BitLocker, network boot…), prepares FOG through its
   REST API, restarts the PC from the network once, and follows the operation
   live. It also handles Secure Boot (enrolling FOG's key once per PC),
-  restoring another PC, and an overview of all PCs and backups. It installs
-  itself and keeps itself up to date from the FOG server.
+  restoring another PC, and an overview of all PCs and backups.
 - **Several FOG servers** (an office one, a travel one…): FogBackup shows the
   backups of all of them side by side, **copies a backup from one server to
   another** (the receiving server reads every file back and compares it with
   the original), and deletes a backup one server at a time through a
   **30-day trash** kept on that server.
+- **Leaves the other PCs alone**: the FOG server answers the network boot
+  only of the PCs that have a task on it (PXE filter). Every other PC starts
+  from its disk as usual, and several FOG servers can share one LAN.
 
 ![What is backed up, and what a restore writes](docs/img/partitions.svg)
 
@@ -59,28 +61,32 @@ source PC, D: included. fogx adds the missing choice.
 
 ![FogBackup and fogx: overall architecture](docs/architecture.svg)
 
-Grey: FOG 1.6.1 as installed, unchanged. Blue: what fogx adds. Green:
-FogBackup. Every piece, the host arguments and the steps of a backup and a
-restore are explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Grey: FOG 1.6.1 as installed, no program file changed. Blue: what fogx adds.
+Green: FogBackup. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains, in
+three parts, what is used of FOG unchanged (and the exact places fogx touches
+it), what fogx adds, and how the whole system works: network boot, several
+servers, backup, restore, copy, trash and security.
 
 During a task, the PC runs **FOS** (FOG's small Linux, loaded over the
 network). FOS mounts the image storage over NFS, runs `fog.postinit`, which
-loads **fogx**; fogx replaces a few FOS functions to select the partitions,
+loads **fogx**; fogx replaces eight FOS functions to select the partitions,
 the disk and the partition table. FogBackup steers fogx through FOG **host
 kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
-`fogx_restore_data`, `fogx_force`, `fogx_parts`, `fogx_pxe`).
+`fogx_restore_data`, `fogx_pxe`; `fogx_force` and `fogx_parts` for manual
+use). On the server, a few scripts (`fogx-pxe-sync`, `fogx-copy`,
+`fogx-trash`…) run next to FOG and publish their state in `/fogx-status/`.
 
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
-| [site.conf.example](site.conf.example) | the values of one installation (server address, storage, FogBackup's root authority, notifications); copy to `site.conf`, never committed |
+| [site.conf.example](site.conf.example) | the values of one installation (server address and name, storage, PXE filter, FogBackup's root authority); copy to `site.conf` (one `site*.conf` per server), never committed |
 | [fos-extension/](fos-extension/README.md) | fogx: `fog.postinit` (loader) and `fogx.sh` (the extension, runs in FOS) |
-| [fos-extension/server/](fos-extension/server/) | FOG server side: `install.sh`, proxy DHCP template, `fogx-pxe-sync`, `fogx-clear-wipe`, `fogx-events`, `fogx-shrink`, systemd units |
+| [fos-extension/server/](fos-extension/server/) | FOG server side: `install.sh`, proxy DHCP template, `fogx-pxe-sync`, `fogx-clear-wipe`, `fogx-events`, `fogx-copy`, `fogx-trash`, `fogx-proxy-check`, `fogx-shrink`, `fogx-fingerprint`, systemd units |
 | [fogbackup/](fogbackup/README.md) | FogBackup, C# WPF on .NET 10; `tools/publish-vm.sh` (publish to the FOG server), `tools/Get-FogBackup.bat` (download on a PC); FOG 1.6.1 OpenAPI schema in `docs/` |
 | [notify/](notify/README.md) | optional relay of FOG events to an HTTP notification endpoint |
 | [tests/](tests/) | offline tests of fogx's disk selection (simulated disks, Git Bash) |
-| [docs/](docs/) | [ARCHITECTURE.md](docs/ARCHITECTURE.md) and its diagram, [INSTALL.md](docs/INSTALL.md), [GUIDE.md](docs/GUIDE.md), [GUIDE.fr.md](docs/GUIDE.fr.md), [screenshots/](docs/screenshots/) |
+| [docs/](docs/) | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [INSTALL.md](docs/INSTALL.md), [GUIDE.md](docs/GUIDE.md), [GUIDE.fr.md](docs/GUIDE.fr.md), [screenshots/](docs/screenshots/), diagrams generated by [diagrams/make_diagrams.py](docs/diagrams/make_diagrams.py) |
 
 ## Getting started
 
@@ -92,23 +98,28 @@ kernel arguments** (`fogx=os`, `fogx_disk`, `fogx_wipe`, `fogx_data`,
 2. Copy `site.conf.example` to `site.conf` and fill it in.
 3. On the FOG server: `sudo ./fos-extension/server/install.sh ./site.conf`.
 4. On a development PC: `fogbackup/tools/publish-vm.sh` publishes
-   FogBackup on the FOG server.
+   FogBackup on the FOG server (once per server, same version everywhere).
 5. In FOG: create the `FogBackup` role, the API-only account and its access
    key ([INSTALL.md §9.1](docs/INSTALL.md#91-fog-account-for-fogbackup)).
-6. On each PC: `Get-FogBackup.bat`, paste the key in Settings, then follow
-   the [user guide](docs/GUIDE.md).
+6. On each PC: `Get-FogBackup.bat` (FogBackup installs itself and adds that
+   server), paste the key in Settings, then follow the
+   [user guide](docs/GUIDE.md).
+7. A second FOG server (another site, a travel server):
+   [INSTALL.md §13](docs/INSTALL.md#13-adding-another-fog-server).
 
 To look at FogBackup without a FOG server: `FogBackup.exe --demo` (made-up
-PC and server, nothing changed on the PC; see
+PC and two servers, nothing changed on the PC; see
 [fogbackup/README.md](fogbackup/README.md#demo-mode-and-screenshots)).
 
 ## Requirements and limits
 
 - FOG **1.6.1** on Debian 13; network boot on the **local network** only,
-  with a **single DHCP server** and the FOG server's proxy DHCP.
+  with a **single DHCP server**, its PXE options off. Each FOG server's proxy
+  DHCP answers only the PCs that have a task on it, so several FOG servers
+  can share a LAN.
 - PCs: Windows, **UEFI**, wired Ethernet (or a PXE-capable USB adapter),
-  **BitLocker off**. Secure Boot on or off (on: FOG's key enrolled once per
-  PC).
+  **BitLocker off**. Secure Boot on or off (on: each FOG server's key
+  enrolled once per PC).
 - Rebuilding a blank disk: **GPT** only.
 - File-level backup of user data is out of scope.
 - A Hyper-V host cannot back itself up through its own FOG VM.
@@ -117,8 +128,9 @@ PC and server, nothing changed on the PC; see
 
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
-Secure Boot on). FogBackup 0.11.2. The Hyper-V installation variant is
-documented but has not been tested end to end yet.
+Secure Boot on), and with two FOG servers on one LAN (copies, trash, PXE
+filter). FogBackup 0.11.6. The Hyper-V installation variant is documented but
+has not been tested end to end yet.
 
 ## License
 

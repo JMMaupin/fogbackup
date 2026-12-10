@@ -29,6 +29,10 @@ public sealed class BackupDetailsWindow : Window
     string name;
     bool busy;
 
+    // Screenshots (--screenshots): beside the main window, itself off screen,
+    // never activated (the user goes on working on their own screens)
+    public static bool OffScreen { get; set; }
+
     public static void Open(Window owner, AppState state, string name)
     {
         if (current == null)
@@ -41,7 +45,7 @@ public sealed class BackupDetailsWindow : Window
             current.name = name;
             current.status.Text = "";
             current.Render();
-            current.Activate();
+            if (!OffScreen) current.Activate();
         }
         SelectionChanged?.Invoke();
     }
@@ -54,7 +58,7 @@ public sealed class BackupDetailsWindow : Window
         this.name = name;
         Owner = owner;
         ShowInTaskbar = false;
-        ShowActivated = true;
+        ShowActivated = !OffScreen;
         Title = "Backup details · FogBackup";
         Width = 420;
         Height = Math.Min(660, owner.ActualHeight);
@@ -92,6 +96,11 @@ public sealed class BackupDetailsWindow : Window
     // otherwise over its right edge; afterwards, the last position chosen
     void Place(Window owner)
     {
+        if (OffScreen)
+        {
+            (Left, Top) = (owner.Left + owner.ActualWidth + 8, owner.Top);
+            return;
+        }
         if (lastPosition is Point p)
         {
             (Left, Top) = (p.X, p.Y);
@@ -200,6 +209,9 @@ public sealed class BackupDetailsWindow : Window
             case Presence.PuttingBack:
                 card.Children.Add(Note($"{p.DisplayName} puts the files back within 15 seconds."));
                 break;
+            case Presence.Capturing:
+                card.Children.Add(Note("The backup is being written: it can be copied, restored or moved to the trash once finished."));
+                break;
             case Presence.Offline:
                 card.Children.Add(Note(data?.Error == ServerData.NoKey ? "Can't be read: this PC has no access key for this server (Settings)."
                     : "Can't be read while the server is unreachable" + (data?.Error is { Length: > 0 } err ? $": {err}" : ".")));
@@ -238,7 +250,7 @@ public sealed class BackupDetailsWindow : Window
     Brush StateBrush(Presence s) => s switch
     {
         Presence.Stored => Ui.Res(this, "OkBrush"),
-        Presence.Copying or Presence.PuttingBack => Ui.Res(this, "WindowsBrush"),
+        Presence.Copying or Presence.PuttingBack or Presence.Capturing => Ui.Res(this, "WindowsBrush"),
         Presence.CopyFailed => Ui.Res(this, "WarnBrush"),
         _ => Brushes.Gray,
     };

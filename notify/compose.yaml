@@ -1,5 +1,7 @@
 # fog-notify: relays the FOG server's events (backups, restores, reduced
-# copies) to an HTTP notification endpoint. Optional; see README.md.
+# copies, copies of backups from another FOG server) to an HTTP notification
+# endpoint. Optional; see README.md. Settings: the environment below only
+# (site.conf is not read). One relay per FOG server.
 # Example for any Docker host. Put in the same folder as this file:
 #   fog_notify.py, fog-root-ca.cer (FOG's root authority), and a .env file
 #   (mode 600) holding NOTIFY_TOKEN=... if the endpoint wants a token.

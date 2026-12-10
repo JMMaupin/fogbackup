@@ -38,9 +38,9 @@
   <rect x="700" y="104" width="429" height="24" rx="5" class="hw" />
   <text x="914.5" y="121" class="s" text-anchor="middle">Windows is shut down: do not switch the PC off</text>
   <polygon points="34,138 227,138 241,193 227,248 34,248" class="hw" style="fill:#ffe6cc;stroke:#e07b00;stroke-width:1.6"/>
-  <text x="46" y="162" class="bt">Back up</text>
-  <text x="46" y="184" class="s">options, note</text>
-  <text x="46" y="201" class="s">then Back up</text>
+  <text x="46" y="162" class="bt">Restart and back up</text>
+  <text x="46" y="184" class="s">options, note,</text>
+  <text x="46" y="201" class="s">then this button</text>
   <polygon points="256,138 449,138 463,193 449,248 256,248 270,193" class="fogx" />
   <text x="278" y="162" class="bt">FOG prepared</text>
   <text x="278" y="184" class="s">image and task created</text>
@@ -72,10 +72,10 @@
   <rect x="700" y="312" width="429" height="24" rx="5" class="hw" />
   <text x="914.5" y="329" class="s" text-anchor="middle">Windows is shut down: do not switch the PC off</text>
   <polygon points="34,346 227,346 241,401 227,456 34,456" class="hw" style="fill:#ffe6cc;stroke:#e07b00;stroke-width:1.6"/>
-  <text x="46" y="370" class="bt">Restore</text>
+  <text x="46" y="370" class="bt">Restart and restore</text>
   <text x="46" y="392" class="s">backup (date),</text>
-  <text x="46" y="409" class="s">comparison,</text>
-  <text x="46" y="426" class="s">confirmation</text>
+  <text x="46" y="409" class="s">comparison, tick,</text>
+  <text x="46" y="426" class="s">then this button</text>
   <polygon points="256,346 449,346 463,401 449,456 256,456 270,401" class="fogx" />
   <text x="278" y="370" class="bt">FOG prepared</text>
   <text x="278" y="392" class="s">red banner names</text>

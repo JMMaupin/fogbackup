@@ -71,11 +71,11 @@
   <rect x="1120" y="424" width="232" height="84" rx="8" class="app" />
   <circle cx="1124" cy="428" r="12" fill="#0f172a"/>
   <text x="1124" y="432" class="numt">4</text>
-  <text x="1144" y="446" class="bt">Test the network boot</text>
-  <text x="1342" y="446" class="xs" text-anchor="end">§7</text>
+  <text x="1144" y="446" class="bt">Check network boot</text>
+  <text x="1342" y="446" class="xs" text-anchor="end">§6.4, §7</text>
   <text x="1134" y="466" class="s">one PC: F12 → IPv4</text>
-  <text x="1134" y="482" class="s">the FOG menu appears</text>
-  <text x="1134" y="498" class="s">served by the proxy DHCP</text>
+  <text x="1134" y="482" class="s">no task yet: no answer (filter)</text>
+  <text x="1134" y="498" class="s">the PC shows in unknown.json</text>
   <path d="M432.0,408 L432.0,416.0 L1236.0,416.0 L1236.0,422" class="line"/>
   <rect x="584" y="524" width="232" height="84" rx="8" class="native" />
   <circle cx="588" cy="528" r="12" fill="#0f172a"/>
@@ -91,17 +91,17 @@
   <text x="856" y="632" class="numt">6</text>
   <text x="876" y="646" class="bt">Publish FogBackup</text>
   <text x="1074" y="646" class="xs" text-anchor="end">§9.2–9.3</text>
-  <text x="866" y="666" class="s">FOG&#x27;s root certificate</text>
-  <text x="866" y="682" class="s">tools/publish-vm.sh</text>
-  <text x="866" y="698" class="s">→ the VM serves the .exe</text>
+  <text x="866" y="666" class="s">tools/publish-vm.sh [site.conf]</text>
+  <text x="866" y="682" class="s">once per FOG server</text>
+  <text x="866" y="698" class="s">→ the server serves the .exe</text>
   <path d="M700.0,608 L700.0,616.0 L968.0,616.0 L968.0,622" class="line"/>
   <rect x="1120" y="724" width="232" height="84" rx="8" class="app" />
   <circle cx="1124" cy="728" r="12" fill="#0f172a"/>
   <text x="1124" y="732" class="numt">7</text>
   <text x="1144" y="746" class="bt">On each PC</text>
   <text x="1342" y="746" class="xs" text-anchor="end">§9.4, GUIDE</text>
-  <text x="1134" y="766" class="s">Get-FogBackup.bat</text>
-  <text x="1134" y="782" class="s">Settings: paste the key</text>
-  <text x="1134" y="798" class="s">Back up</text>
+  <text x="1134" y="766" class="s">Get-FogBackup.bat: installs,</text>
+  <text x="1134" y="782" class="s">adds this server by itself</text>
+  <text x="1134" y="798" class="s">Settings: paste the key</text>
   <path d="M968.0,708 L968.0,716.0 L1236.0,716.0 L1236.0,722" class="line"/>
 </svg>

@@ -7,18 +7,21 @@ the same disk or to a new disk.
 
 | File | Role | Installed as (by `server/install.sh`) |
 | --- | --- | --- |
-| [fog.postinit](fog.postinit) | loader, run by FOS at the start of every task | `$IMAGES_DIR/dev/postinitscripts/fog.postinit` (FOG's original kept once as `fog.postinit.before-fogx`) |
+| [fog.postinit](fog.postinit) | loader, run by FOS at the start of every task; during FOG's own "Enroll Secure Boot" task, also sets the next boot to the network (`BootNext`) so that the blue MokManager screen appears | `$IMAGES_DIR/dev/postinitscripts/fog.postinit` (FOG's original kept once as `fog.postinit.before-fogx`) |
 | [fogx.sh](fogx.sh) | the extension (replaces 8 functions of `funcs.sh`, keeps the originals as `fogx_orig_*`) | `$IMAGES_DIR/dev/postinitscripts/fogx.sh` |
 | [server/install.sh](server/install.sh) | installs everything below on the FOG server from `site.conf`; idempotent | run from a copy of the repository: `sudo ./fos-extension/server/install.sh ./site.conf` |
-| — | settings of the server scripts (`FOG_SERVER_IP`, `LAN_NETMASK`, `STORAGE`, `IMAGES_DIR`, `NFS_EXPORT`), written by `install.sh` | `/etc/fogx/fogx.conf` |
+| — | settings of the server scripts (`FOG_SERVER_IP`, `LAN_NETMASK`, `STORAGE`, `IMAGES_DIR`, `NFS_EXPORT`, `PXE_FILTER`, `PXE_TASK_TTL`), written by `install.sh` | `/etc/fogx/fogx.conf` |
 | [server/fogx-shrink.sh](server/fogx-shrink.sh) | creates on the server a shrunk variant of an image (smaller disk); reads `/etc/fogx/fogx.conf` | `/usr/local/sbin/fogx-shrink` |
-| [server/fogx-pxe-sync.sh](server/fogx-pxe-sync.sh) | network boot file per PC (`fogx_pxe=` profiles), see [Network boot profiles](#network-boot-profiles-fogx_pxe) | `/usr/local/sbin/fogx-pxe-sync`, `fogx-pxe-sync.service`, `fogx-pxe-sync.timer` (10 s), `/etc/fogx/pxe-hosts` |
-| [server/fog-proxy.conf.in](server/fog-proxy.conf.in) | template of the dnsmasq proxy DHCP (profiles through tags); markers `@FOG_SERVER_IP@`, `@LAN_NETMASK@`, `@LAN_INTERFACE@` filled in by `install.sh` | `/etc/dnsmasq.d/fog-proxy.conf` |
+| [server/fogx-pxe-sync.sh](server/fogx-pxe-sync.sh) | list of the PCs the proxy answers (PXE filter) and network boot file of each (`fogx_pxe=` profiles), see [Which PCs are answered](#which-pcs-are-answered-pxe_filter) and [Network boot profiles](#network-boot-profiles-fogx_pxe) | `/usr/local/sbin/fogx-pxe-sync`, `fogx-pxe-sync.service`, `fogx-pxe-sync.timer` (10 s), `/etc/fogx/pxe-hosts` |
+| [server/fog-proxy.conf.in](server/fog-proxy.conf.in) | template of the dnsmasq proxy DHCP (filter and profiles through tags); markers `@FOG_SERVER_IP@`, `@LAN_NETMASK@`, `@LAN_INTERFACE@`, `@PXE_FILTER_LINE@` filled in by `install.sh` | `/etc/dnsmasq.d/fog-proxy.conf` |
+| [server/fogx-proxy-check.py](server/fogx-proxy-check.py) | sends one network boot request for a made-up card (`02:66:6f:67:78:78`) and lists who answers: another server that answers unknown PCs (it would race the right one) and the DHCP servers | `/usr/local/sbin/fogx-proxy-check`, `fogx-proxy-check.service`, `fogx-proxy-check.timer` (1 h), `fogx-status/proxies.json`; also run at the end of `install.sh` |
+| [server/fogx-fingerprint.sh](server/fogx-fingerprint.sh) | prints the SHA-256 of the server's root authority (`ca.cert.der`), to compare with the one FogBackup shows on **Get from server**; any user | `/usr/local/bin/fogx-fingerprint`; also printed by `install.sh` |
+| — | iPXE of FOG 1.5.9 for the `ipxe-1.5.9` profile, downloaded by `install.sh` from FOG's GitHub repository and checked against a fixed SHA-256 (a warning if offline) | `/tftpboot/old-1.5.9/snponly.efi` |
 | [server/fogx-events.py](server/fogx-events.py) | FOG events for notifications, see [../notify/README.md](../notify/README.md) | `/usr/local/sbin/fogx-events`, `fogx-events.service`, `fogx-events.timer` (15 s), `/var/www/html/fogx-status/events.json` |
 | [server/fogx-clear-wipe.sh](server/fogx-clear-wipe.sh) | safeguard: removes the single-use arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress, every minute | `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe`, log `/var/log/fogx-clear-wipe.log` |
 | [server/fogx-copy.py](server/fogx-copy.py) | copies to this server a backup of another FOG server, requested by FogBackup (**Copy here**, followed in Activity): read-only NFS from the source's storage, every file read back and compared (SHA-256), nothing overwritten; see [Copies between FOG servers](#copies-between-fog-servers-fogx-copy) | `/usr/local/sbin/fogx-copy`, `fogx-copy.service`, `fogx-copy.timer` (15 s), `fogx-status/copy-<id>.json` and `copy-service.json`, state `/var/lib/fogx/copy/`, log `/var/log/fogx-copy.log` |
 | [server/fogx-trash.py](server/fogx-trash.py) | **trash** of the backups (FogBackup 0.11.0): a deleted image record gets its folder moved to `<storage>/.fogx-trash/<key>` (original record kept to put it back), deleted for good after 30 days; runs the request records `[fogx-untrash] <key>` / `[fogx-purge] <key>` then deletes them; no extra FOG rights; see [Trash](#trash-fogx-trash) | `/usr/local/sbin/fogx-trash`, `fogx-trash.service`, `fogx-trash.timer` (15 s), `fogx-status/trash.json`, state `/var/lib/fogx/trash/`, NFS mount (read-write) `/run/fogx-trash/sN` only while moving, log `/var/log/fogx-trash.log` |
-| — | state files read by FogBackup (`pxe.json`, `<image>.json` of `fogx-shrink`, `events.json`, `copy-<id>.json`, `copy-service.json`, `trash.json`) | `/var/www/html/fogx-status/` |
+| — | state files read by FogBackup (`pxe.json`, `unknown.json`, `proxies.json`, `<image>.json` of `fogx-shrink`, `events.json`, `copy-<id>.json`, `copy-service.json`, `trash.json`); readable without authentication on the LAN | `/var/www/html/fogx-status/` |
 | [../tests/fogx-disk-selection.sh](../tests/fogx-disk-selection.sh) | offline test bench of the disk choice (simulated disks) | not installed |
 
 ## Installation
@@ -44,7 +47,7 @@ sudo ./fos-extension/server/install.sh ./site.conf
   `site.conf` is incomplete (`FOG_SERVER_IP`, `LAN_NETMASK`, `STORAGE`,
   `IMAGES_DIR`, and `NFS_EXPORT` with `STORAGE=nfs`), if `FOG_SERVER_IP` is
   not an address of this server, or if a command it needs is missing (it
-  names the packages to install; it downloads nothing);
+  names the packages to install);
 - writes `/etc/fogx/fogx.conf`, the values of `site.conf` used on the server
   (same names, shell syntax);
 - installs the scripts in `/usr/local/sbin`, the systemd units, the cron
@@ -53,7 +56,12 @@ sudo ./fos-extension/server/install.sh ./site.conf
   interface is the one that carries `FOG_SERVER_IP`), checks it with
   `dnsmasq --test`, and restarts dnsmasq when it changed; it warns if FOG's
   own proxy DHCP (`/etc/dnsmasq.d/ltsp.conf`) is present;
-- copies `fog.postinit` and `fogx.sh` to `$IMAGES_DIR/dev/postinitscripts/`.
+- copies `fog.postinit` and `fogx.sh` to `$IMAGES_DIR/dev/postinitscripts/`;
+- downloads one file, FOG 1.5.9's iPXE (`/tftpboot/old-1.5.9/snponly.efi`),
+  checked against a fixed SHA-256; offline, it only warns;
+- at the end, runs `fogx-proxy-check` (warns if another server answers
+  unknown PCs) and prints the fingerprint of the server's root authority,
+  to compare with FogBackup's **Get from server**.
 
 Image storage (`STORAGE` in `site.conf`):
 
@@ -180,18 +188,12 @@ captured and excluded lists, role, filesystem, size and volume name of each
 partition, minimum size of Windows (`ntfsresize --info`, for a later
 restore to a smaller disk).
 
-## Limits (version 1)
+## Limits
 
-The first two limits were lifted on 2026-12-01: see
+A disk of another size is handled: see
 [Disk of another size](#disk-of-another-size-proportional-layout-since-2026-12-01)
 and [Smaller disk: `fogx-shrink`](#smaller-disk-fogx-shrink-v2-since-2026-12-01).
 
-- Disk smaller than the end of the Windows and system partitions: not
-  handled. The Windows NTFS would have to be shrunk at capture, as the
-  Resizable mode does. Planned, not done.
-- Larger disk: the space goes to the last data partition. If the PC has
-  none, it stays unallocated: C: is not enlarged, because the Recovery
-  partition follows it.
 - Blank disk: GPT only (an MBR disk in Legacy mode must go through the
   manual procedure).
 - If the loader does not run (files missing from `dev/postinitscripts`, NFS
@@ -331,6 +333,33 @@ Tried on 2026-12-01 on the HP ProDesk: after a restore with erase, the PC
 boots directly into the restored Windows, without a rescue stick; message
 shown: "fogx: creating the UEFI boot entry for Windows....Done".
 
+## Which PCs are answered (`PXE_FILTER`)
+
+The proxy DHCP answers only the PCs listed in `/etc/fogx/pxe-hosts`
+(`dhcp-ignore=tag:!known`), with `PXE_FILTER=tasks` (default, in
+`site.conf`). `fogx-pxe-sync` lists:
+
+- a PC with a FOG task waiting (for less than `PXE_TASK_TTL` hours, 24 by
+  default) or running on **this** server;
+- a PC on its way to trusting the server's Secure Boot key (profile
+  `secureboot*`, `sbenrollvia` not yet `mok`, `db` or `trusted`).
+
+Any other PC gets no answer: it tries for about a minute, then starts from
+its disk. Consequences:
+
+- the FOG menu and quick registration are not reachable without a task;
+- several FOG servers can share one LAN, each answering its own tasks;
+- a task still waiting after `PXE_TASK_TTL` hours stops attracting its PC.
+  It is reported as stale in `pxe.json`, not cancelled.
+
+The PCs ignored in the last 15 minutes are listed in `fogx-status/unknown.json`
+(MAC address, firmware, attempts). FogBackup's **New PC…** registers them.
+dnsmasq logs them as `proxy-ignored` (`journalctl -u dnsmasq`).
+
+`PXE_FILTER=all` answers every PC that boots from the network, as plain FOG
+does. Use it with a single FOG server on the LAN only. The value is written
+into `fog-proxy.conf` by `install.sh`: run it again after a change.
+
 ## Network boot profiles (`fogx_pxe`)
 
 The proxy DHCP of the FOG server (dnsmasq, `/etc/dnsmasq.d/fog-proxy.conf`)
@@ -344,10 +373,13 @@ host (FogBackup does it from its analysis of the PC):
 | `fogx_pxe=secureboot-ipxe` | `secureboot/ipxe-shimx64.efi` | same, with iPXE's network drivers |
 | `fogx_pxe=ipxe-1.5.9` | `old-1.5.9/snponly.efi` | older iPXE (ASUS X201EP: the recent `snponly.efi` hangs) |
 
-`fogx-pxe-sync`, run every 10 s, writes the list MAC → tags to
-`/etc/fogx/pxe-hosts` and has dnsmasq read it again when it changes. It
-publishes the state to `https://<FOG_SERVER_IP>/fogx-status/pxe.json`, which
-FogBackup reads before restarting a PC on the network. Log:
+`fogx-pxe-sync`, run every 10 s, writes the list MAC → tags (the PCs
+answered and their profile) to `/etc/fogx/pxe-hosts` and has dnsmasq read it
+again when it changes. It publishes the state to
+`https://<FOG_SERVER_IP>/fogx-status/pxe.json` (filter, PCs answered and why,
+stale tasks). FogBackup reads it before restarting a PC on the network, and
+reads the `pxe.json` of every other server to find a task of the same PC
+there. Log:
 `/var/log/fogx-pxe-sync.log` (changes only).
 
 ## Copies between FOG servers (`fogx-copy`)

@@ -194,7 +194,7 @@ public partial class SettingsView : UserControl
         Show("Testing…", ok: true);
         try
         {
-            using var fog = Demo.On ? Demo.Client(typed ?? Demo.AccessKey)
+            using var fog = Demo.On ? Demo.Client(typed ?? Demo.AccessKey, cur.Url)
                 : new FogClient(new Uri(cur.Url), typed ?? cur.ReadToken(), cur.LoadRootCa());
             var version = await fog.GetServerVersionAsync();
             if (typed == null && cur.ReadToken() == null)

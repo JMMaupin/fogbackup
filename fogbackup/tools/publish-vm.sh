@@ -4,16 +4,19 @@
 #   http(s)://<FOG_SERVER_IP>/fogbackup/FogBackup.exe
 #   http(s)://<FOG_SERVER_IP>/fogbackup/version.json  (version, hash, size, date)
 #   http(s)://<FOG_SERVER_IP>/fogbackup/Get-FogBackup.bat  (puts it on the Desktop)
-# Run from Git Bash on the development PC, after the commit.
-# The installation's values come from site.conf at the repository root (copy
-# of site.conf.example): FOG_SERVER_IP, FOG_SSH, FOG_SSH_KEY,
-# FOG_SSH_HOSTKEY_ALIAS, FOG_ROOT_CA.
+# Run from Git Bash on the development PC, after the commit:
+#   fogbackup/tools/publish-vm.sh                       site.conf at the repository root
+#   fogbackup/tools/publish-vm.sh site-travel.conf      another FOG server: one
+#                                                       site*.conf per server
+# The installation's values come from that file (copy of site.conf.example):
+# FOG_SERVER_IP, FOG_SERVER_NAME, FOG_SSH, FOG_SSH_KEY, FOG_SSH_HOSTKEY_ALIAS,
+# FOG_ROOT_CA. Publish the same version on every server.
 # Nothing secret in the exe (the FOG access key is stored separately, on each PC).
 set -euo pipefail
 
 APP_ROOT="$(cd "$(dirname "$0")/.." && pwd)"     # fogbackup/
 REPO_ROOT="$(cd "$APP_ROOT/.." && pwd)"          # root of the fogx repository
-SITE_CONF="$REPO_ROOT/site.conf"
+SITE_CONF="${1:-$REPO_ROOT/site.conf}"
 
 die() { echo "publish-vm.sh: $*" >&2; exit 1; }
 
@@ -30,7 +33,9 @@ die() { echo "publish-vm.sh: $*" >&2; exit 1; }
 # Server name announced in version.json ("server"): FogBackup adds the server
 # it was downloaded from under this name (0.8.3)
 FOG_SERVER_NAME="${FOG_SERVER_NAME:-}"
-[[ $FOG_SERVER_NAME =~ [\'\"\] ]] && die "FOG_SERVER_NAME must not contain a quote nor a backslash"
+# (it is written into version.json as is: a quote or a backslash would break
+# the JSON, hence the updates of every PC)
+[[ $FOG_SERVER_NAME == *[\'\"\\]* ]] && die "FOG_SERVER_NAME must not contain quotes or backslashes"
 
 # "~/..." written in quotes in site.conf is not expanded by the shell
 key="${FOG_SSH_KEY/#\~/$HOME}"

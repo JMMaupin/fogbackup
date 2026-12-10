@@ -123,7 +123,7 @@ static class Ui
         var (bg, fg, border, dash) = c.State switch
         {
             Presence.Stored => ("#0F7B0F", "#FFFFFF", "#0F7B0F", false),
-            Presence.Copying or Presence.PuttingBack => ("#005FB8", "#FFFFFF", "#005FB8", false),
+            Presence.Copying or Presence.PuttingBack or Presence.Capturing => ("#005FB8", "#FFFFFF", "#005FB8", false),
             Presence.CopyFailed => ("#B35C00", "#FFFFFF", "#B35C00", false),
             Presence.InTrash or Presence.MovingToTrash => ("#E3E3E3", "#5F5F5F", "#E3E3E3", false),
             Presence.Offline => ("#FFFFFF", "#6B6B6B", "#9A9A9A", true),

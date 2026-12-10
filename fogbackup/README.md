@@ -4,9 +4,9 @@ Windows application that backs up and restores **Windows and its boot**
 (EFI, MSR, C:, Recovery) with FOG and the fogx extension. Data partitions
 (D: and others) are neither read nor written, except on request: a data
 partition ticked in Back up (image `-osdata-`, `fogx_data=`), put back only if
-asked for at restore time (`fogx_restore_data=1`). User guide:
-[../docs/GUIDE.md](../docs/GUIDE.md) (with a screenshot of every screen);
-how it fits in the whole: [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md);
+asked for at restore time (`fogx_restore_data=1`). User guide, with
+screenshots of the main screens: [../docs/GUIDE.md](../docs/GUIDE.md); how it
+fits in the whole: [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md);
 server side: [../fos-extension/README.md](../fos-extension/README.md).
 
 ## Technical choices
@@ -14,14 +14,14 @@ server side: [../fos-extension/README.md](../fos-extension/README.md).
 | Point | Choice |
 | --- | --- |
 | Language | C# + WPF, .NET 10, Windows 11 Fluent theme |
-| Delivery | a single self-contained `FogBackup.exe` (`dotnet publish -c Release`) that **installs itself** in `C:\Program Files\FogBackup\` and **updates itself from the selected FOG server** (0.9.0, see [Installation and updates](#installation-and-updates-since-090)); **served by every FOG server** on the local network: `http://<FOG server>/fogbackup/FogBackup.exe` and `version.json` (version, SHA-256, size, date, commit), uploaded by [tools/publish-vm.sh](tools/publish-vm.sh) (run after each delivered commit, once per server: same version everywhere) |
+| Delivery | a single self-contained `FogBackup.exe` (`dotnet publish -c Release`) that **installs itself** in `C:\Program Files\FogBackup\` and **updates itself from the selected FOG server** (0.9.0, see [Installation and updates](#installation-and-updates-since-090)); **served by every FOG server** on the local network: `http://<FOG server>/fogbackup/FogBackup.exe` and `version.json` (version, SHA-256, size, date, commit, server name), uploaded by [tools/publish-vm.sh](tools/publish-vm.sh) (run after each delivered commit, once per server: same version everywhere) |
 | Rights | administrator (manifest, in Release only) |
-| Server | FOG 1.6 REST API, `https://<FOG server>/fog`; schema: [docs/fog-openapi-1.6.1.json](docs/fog-openapi-1.6.1.json) |
-| HTTPS | chain checked against FOG's root authority (embedded at build time, or a `.cer` file chosen in Settings), the only authority accepted; no revocation check (FOG publishes none) |
-| Access | Bearer token `fog_…` of the FOG user `fogbackup` (role `FogBackup`), typed in the **Settings** screen (masked field) and **encrypted by Windows** (DPAPI, machine scope): it can only be decrypted on this PC, is never shown again nor logged |
-| Settings | Settings screen: server address, root authority (embedded or `.cer` file), access key; saved in `%ProgramData%\FogBackup\settings.json`, a folder restricted to administrators and SYSTEM (in Debug: `%LOCALAPPDATA%\FogBackup-dev`) |
+| Server | FOG 1.6 REST API, `https://<FOG server>/fog`; several servers in Settings (0.8.0); schema: [docs/fog-openapi-1.6.1.json](docs/fog-openapi-1.6.1.json) |
+| HTTPS | chain checked against the root authority **of the server it talks to**, the only authority accepted: embedded at build time (only for the build's own server), taken from the server by **Get from server** after confirming its SHA-256 fingerprint, or a `.cer`, `.crt`, `.der` or `.pem` file chosen in Settings; a server without an authority is not contacted; no revocation check (FOG publishes none) |
+| Access | Bearer token `fog_…` of the FOG user `fogbackup` (role `FogBackup`), one per server, typed in the **Settings** screen (masked field) and **encrypted by Windows** (DPAPI, machine scope): it can only be decrypted on this PC, is never shown again nor logged |
+| Settings | Settings screen: **one profile per FOG server** (name, address, root authority, access key) and the selected server; saved in `%ProgramData%\FogBackup\settings.json`, a folder restricted to administrators and SYSTEM (in Debug: `%LOCALAPPDATA%\FogBackup-dev`) |
 | Language of the code | English throughout: interface, identifiers, comments |
-| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj` (currently 0.11.2), shown in the title, at the bottom of the menu ("FogBackup 0.11.2") and in Settings → About: `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC (the updater only installs a higher version) |
+| Version | `x.y.z`, `<Version>` tag of `src/FogBackup.csproj`, shown in the title, at the bottom of the left bar ("FogBackup x.y.z") and in Settings → About: `z` for a fix, `y` for a new feature; to change before each exe delivered to a PC (the updater only installs a higher version) |
 
 ## Building for your FOG server
 
@@ -31,7 +31,7 @@ given to the build as MSBuild properties:
 | Property | Effect | Without it |
 | --- | --- | --- |
 | `FogServer` | default server address, e.g. `https://192.0.2.10/fog` | empty: to type in Settings |
-| `FogRootCa` | path of FOG's root authority (`.cer`), embedded in the exe so that it trusts this server only | no embedded authority: a `.cer` file to choose in Settings |
+| `FogRootCa` | path of FOG's root authority (`.cer`), embedded in the exe so that it trusts this server without asking | no embedded authority: **Get from server** (or a file) in Settings |
 
 ```text
 dotnet publish src/FogBackup.csproj -c Release -o build/publish -p:FogServer=https://192.0.2.10/fog -p:FogRootCa=C:/path/to/fog-root-ca.cer
@@ -41,11 +41,19 @@ FOG's root authority is downloaded from
 `https://<FOG server>/fog/management/other/ca.cert.der`.
 
 **Normal route: [tools/publish-vm.sh](tools/publish-vm.sh)**, from Git Bash
-on the development PC. It reads `site.conf` at the repository root (copy of
-`site.conf.example`): `FOG_SERVER_IP` gives `FogServer`, `FOG_ROOT_CA`
-(relative to the repository root, or absolute) gives `FogRootCa`, and
-`FOG_SSH`, `FOG_SSH_KEY`, `FOG_SSH_HOSTKEY_ALIAS` the SSH access to the FOG
-server (account with `sudo`). The script then:
+on the development PC:
+
+```text
+fogbackup/tools/publish-vm.sh [path of a site.conf]
+```
+
+Without an argument it reads `site.conf` at the repository root (copy of
+`site.conf.example`). `FOG_SERVER_IP` gives `FogServer`, `FOG_ROOT_CA`
+(relative to the repository root, or absolute) gives `FogRootCa`,
+`FOG_SERVER_NAME` (optional, no quote nor backslash) the name announced to
+the PCs, and `FOG_SSH`, `FOG_SSH_KEY`, `FOG_SSH_HOSTKEY_ALIAS` the SSH access
+to the FOG server (account with `sudo`; the server's host key must already be
+accepted, the script runs SSH in batch mode). The script then:
 
 1. builds in `build/publish-stage` (a running `publish/FogBackup.exe` is
    locked by Windows);
@@ -54,21 +62,44 @@ server (account with `sudo`). The script then:
    progress never sees a half-written exe;
 3. writes `version.json` (version, SHA-256, size, date, git commit of the
    repository, `+modified` if `fogbackup/src` has uncommitted changes,
-   `unknown` outside a git repository);
+   `unknown` outside a git repository, and `server`: the value of
+   `FOG_SERVER_NAME`);
 4. uploads [tools/Get-FogBackup.bat](tools/Get-FogBackup.bat), with the
    `@FOG_SERVER_IP@` marker replaced by the server's address;
 5. copies the exe to `publish/` if that file is not in use.
 
-`site.conf`, `*.cer`, `build/`, `bin/`, `obj/` and `publish/` are never
-committed.
+**Several FOG servers**: one `site*.conf` per server (for example
+`site.conf` and `site-travel.conf`), and the script run once per server with
+the same version:
+
+```text
+fogbackup/tools/publish-vm.sh
+fogbackup/tools/publish-vm.sh site-travel.conf
+```
+
+Each server's exe embeds that server's address and authority; the version
+and the code are the same everywhere, so a PC updates from whichever server
+it has selected.
+
+`site.conf`, `site*.conf`, `*.cer`, `build/`, `bin/`, `obj/` and `publish/`
+are never committed.
 
 ## Getting FogBackup on a PC
 
 `Get-FogBackup.bat`, taken from `http://<FOG server>/fogbackup/Get-FogBackup.bat`:
-double-click, it downloads `FogBackup.exe`, checks its hash against
+double-click, it downloads `FogBackup.exe`, checks its SHA-256 against
 `version.json` and puts it on the Desktop. Browsers block `.exe` downloads;
-the .bat does not go through them. No administrator rights needed for the
-download; FogBackup itself asks for them when started.
+the .bat does not go through them. It writes the exe's `Zone.Identifier`
+stream itself (`ZoneId=1`, local intranet, and `HostUrl=` with the server's
+address), the way a browser records a download: Windows does not block the
+exe, and FogBackup knows which server it comes from
+([Several FOG servers](#several-fog-servers-since-080)). No administrator
+rights needed for the download; FogBackup itself asks for them when started.
+
+The .bat and the exe come over plain HTTP on the local network: the hash
+check catches a damaged download, not a forged one. The first start trusts
+the server the exe comes from; every update after that goes over HTTPS
+checked against that server's authority.
 
 ## Installation and updates (since 0.9.0)
 
@@ -85,12 +116,68 @@ download; FogBackup itself asks for them when started.
   provide the exe, which runs as administrator); a newer version is
   downloaded, its SHA-256 checked, then the exe is replaced (the running one
   renamed `.old`, deleted at the next start) and restarted. Never back to an
-  older version; server unreachable: nothing changes.
+  older version; server unreachable: nothing changes. A failed download
+  leaves the current version in place ("Update failed, this version stays").
 - No installation nor update in Debug, in demo mode, with any command-line
-  option (tool modes, `--portable`), nor for the exe of the repository's
-  `publish/` folder.
+  argument (see [Command-line options](#command-line-options-tool-modes)),
+  nor for the exe of the repository's `publish/` folder.
 - **About** (Settings, top right): description, author, links to the source
   code and to the user guide (English, French).
+
+## Several FOG servers (since 0.8.0)
+
+The exe is not tied to one server. **Settings** holds one profile per
+server: **Add server**, then a **Name** (shown in the left bar), the **FOG
+server address**, the **Server certificate authority** and the **Access
+key** of that server (each server issues its own keys). **Remove** takes a
+profile out of this PC's settings; nothing changes on the server.
+
+- **Get from server** downloads `https://<server>/fog/management/other/ca.cert.der`
+  without sending any key, checks that the server's certificate comes from
+  it, then shows its **SHA-256 fingerprint** ("Trust this FOG server?"): trust
+  it only after comparing it with the output of `fogx-fingerprint` on that
+  server, like a first SSH connection. An authority that differs from the one
+  saved is shown as a replacement, with a warning. **Choose file…**
+  (`.cer`, `.crt`, `.der`, `.pem`) is the fallback; **Use built-in** (only
+  for the build's own server) goes back to the embedded authority.
+- **Origin server** ([src/Services/Origin.cs](src/Services/Origin.cs),
+  0.8.3): at first start, FogBackup reads the `HostUrl=` line of its
+  `Zone.Identifier` stream (browser or `Get-FogBackup.bat`); when it points
+  to `/fogbackup/` on a server, that server is added and selected, with its
+  authority taken without asking (the exe already comes from it) and the
+  name given by the `server` field of its `version.json` (otherwise its
+  address). A "FOG server added" message then opens Settings for the access
+  key. Once per server: a profile removed afterwards does not come back. On
+  a new PC it replaces the default profile.
+- **Selected server**: picker at the bottom of the left bar, shown from two
+  servers, with a dot per server: green connected, grey checking, orange no
+  access key on this PC, red key refused or unreachable (state in the
+  tooltip). Backups, restores, Trust FOG and the lists of Home and Restore
+  use it; the texts name it ("on Office"). Backups, PCs, Activity and Trash
+  show every server. Changing server keeps the screen shown (read again for
+  that server) and checks for an update on that server.
+- **Safeguard** before any operation (backup, restore, Restore another PC,
+  Trust FOG): FogBackup reads the network start status of the other servers
+  (`fogx-status/pxe.json`, no key needed). If the PC has a task or a Secure
+  Boot step waiting there, both servers would answer its next network start:
+  the "Task on another FOG server" dialog offers to cancel it there (needs
+  that server's key on this PC); otherwise nothing is prepared.
+- **Network start on this server**: **Test connection** also shows the
+  server's PXE filter (only PCs with a task waiting, or all), the PCs served
+  now, tasks waiting more than a day and no longer served, and the other
+  network start servers seen on the network by the server's hourly probe.
+- **New PC…** (Restore another PC): for a PC the selected server does not
+  know, blank disk included. With the PXE filter, the server does not answer
+  it; it records the request in `fogx-status/unknown.json`, which FogBackup
+  lists (requests of the last 15 minutes). Choose it, give it a name,
+  **Register**, then choose a backup. Known to another server of the
+  settings (same MAC address, key present): its name and its network start
+  profile (`fogx_pxe=`) are reused (0.8.4).
+- **Secure Boot**: each FOG server signs with its own key, so Trust FOG is
+  done once per PC **and per server**.
+
+An old plain-text `fogbackup.token` file next to the exe is offered for
+import (into the server shown), then deleted.
 
 ## All servers, Activity and trash (since 0.11.0)
 
@@ -100,24 +187,34 @@ download; FogBackup itself asks for them when started.
   a key on this PC blocks nothing). Read again every 4 s while a screen that
   shows it is open, every 60 s otherwise (Activity badge). A backup = an
   **image name**: a copy keeps the name of the original.
-- **Backups**: one row per backup, **one column per server** (Stored,
-  **+ Copy here**, copy in progress with its bar, Copy failed, In trash);
+- **Backups**: one row per backup (PC, date · note, or the type when there
+  is no note; size), **one column per server** (Stored, Backing up…,
+  **+ Copy here**, Copying or Checking with a percentage and a bar, Copy
+  failed, In trash);
   filter All / By PC / This PC (This PC by default). "target" marks the
-  selected server, where new backups go.
+  selected server, where new backups go. **Trash (N)** at the top.
 - **PCs**: the PCs of every server, merged by **primary MAC address** (FOG
   `primac`, 0.11.2): the same PC can carry a different host name on each
-  server, its card then says "Also named …". Task in progress and last
-  operation with the server running it; a dot per server on each backup.
+  server, its card then says "Also named …"; "Known to …" lists the servers
+  that have it. A backup belongs to a PC when its name starts with one of
+  that PC's names on any server or, for the PC running FogBackup, with its
+  Windows name (0.11.5); otherwise to the PC whose task used it; a `-small`
+  copy follows its original. Task in progress and last operation with the
+  server running it; on each backup, a three-letter tag per server
+  ([src/Views/Ui.cs](src/Views/Ui.cs), `ServerPill`).
 - **Details window**
   ([src/Views/BackupDetailsWindow.cs](src/Views/BackupDetailsWindow.cs)): a
-  separate WPF window (owned by the main window, one at a time), placed to
-  the right of FogBackup; follows the selection and **closes when the screen
-  changes**. One card per server: Restore…, Copy here, Cancel / Retry /
-  Discard of a copy, **Move to trash…**.
-- **Activity** replaces the "Copy backups" screen of 0.10.0: backups,
-  restores and copies **in progress** on every server (step, bar, Cancel),
-  failed copies (Retry, Discard), **recent** outcomes (fogx-events and
-  trash). Menu badge: number of operations in progress.
+  separate WPF window (owned by the main window, one at a time), placed
+  against the right edge of FogBackup, then where it was last moved during
+  the session; follows the selection and **closes when the screen
+  changes**. One card per server: Restore this PC… or Restore… (selects
+  that server first), **+ Copy here**, Cancel copy, Retry / Discard of a
+  failed copy, **Move to trash…**, Put back.
+- **Activity** replaces the "Copy backups" screen of 0.10.0, in three
+  sections: **In progress** (backups, restores, Secure Boot steps, copies,
+  moves to and from the trash, on every server: step, bar, Cancel), **Needs
+  attention** (failed copies: Retry, Discard), **Recent** (outcomes from
+  fogx-events and the trash). Menu badge: number of operations in progress.
 - **Changing server keeps the screen shown** (read again for the new
   server).
 - **Dark theme** (0.11.1): status colours use Windows' light tints when apps
@@ -136,9 +233,11 @@ window. FogBackup never deletes anything on its own.
   or if a restore or a copy is reading it (checked again just before).
 - **Second confirmation** for the most recent backup of its PC on that
   server; the first one says whether another server keeps a copy.
-- **Trash** screen: Put back (same name, note and group; new image id) and
-  Delete now… (confirmation, cannot be undone). Both go through a **request
-  record** created by FogBackup, named `fogx-req-<…>`, with the description
+- **Trash** screen (**Trash (N)** button at the top of Backups and Activity;
+  filter by server when several have a trash): PC, date, server, size, days
+  left, Put back (same name, note and group; new image id) and Delete now…
+  (confirmation, cannot be undone). Both go through a **request record**
+  created by FogBackup, named `fogx-req-<…>`, with the description
   `[fogx-untrash] <key>` or `[fogx-purge] <key>`: fogx-trash runs it,
   publishes the outcome in `fogx-status/trash.json` and deletes the request
   record. These records never show anywhere.
@@ -181,18 +280,14 @@ server is not copied again: put it back instead.
   whereas in a backup the PC writes straight to the storage and compresses
   with its own processor.
 
-## Using FogBackup with another FOG server
+## FOG server side
 
-The exe is not tied to one server. In the **Settings** screen: the server
-address, its root authority ("Choose file…", `.cer` file taken from the FOG
-server) and an access key created on that server. An old plain-text
-`fogbackup.token` file next to the exe is offered for import, then deleted.
-
-Server side: FOG 1.6 with the API enabled, a user with the `FogBackup` role
-(below), and the fogx extension installed on its storage
-(`dev/postinitscripts/fog.postinit` and `fogx.sh`, see
-[../fos-extension/README.md](../fos-extension/README.md)); `fogx-shrink`
-only for smaller disks.
+Each server used by FogBackup needs FOG 1.6 with the API enabled, a user
+with the `FogBackup` role (below) and its own access key, and the fogx
+extension installed on its storage (`dev/postinitscripts/fog.postinit` and
+`fogx.sh`, see [../fos-extension/README.md](../fos-extension/README.md));
+`fogx-shrink` only for smaller disks, `fogx-copy` and `fogx-trash` for
+copies and the trash. Use the same fogx version on every server.
 
 FOG role `FogBackup` (permissions): `host.view`, `host.create`,
 `host.edit`, `host.task`, `image.view`, `image.create`, `image.delete`,
@@ -208,39 +303,44 @@ included:
 
 ## Screens
 
-Screenshots of every screen: [../docs/screenshots/](../docs/screenshots/),
+Screenshots of the main screens: [../docs/screenshots/](../docs/screenshots/),
 shown in context in the [user guide](../docs/GUIDE.md).
 
 | Screen | Purpose |
 | --- | --- |
-| Home | readiness of the PC (UEFI, Secure Boot, BitLocker, fast startup, network cable, UEFI IPv4 network boot, FOG server, access key), last backup, outcome of the last operation for 24 h ("Restart and do it now", "Cancel it"), the Windows disk with one box per partition (used and free space, backed up or never touched) |
-| Back up | backup of this PC, with "Include system partitions", optional data partitions (unticked by default) and a note |
-| Restore | restore of this PC from a dated backup, with before / after comparison and confirmation |
-| Restore another PC | restore prepared from any working PC: same disk, replaced or wiped disk, smaller disk (reduced copy made on the server by `fogx-shrink`), live progress |
-| Backups | the backups of every server, one column per server (stored, Copy here, copying, in trash), filter All / By PC / This PC; a click opens the details window (Restore, Copy, Move to trash) |
-| PCs | every PC known to every FOG server (merged by MAC address): operation in progress with live progress, outcome of the last one, Secure Boot trust, network boot profile, five most recent backups with a dot per server |
-| Activity | backups, restores and copies in progress on every server (Cancel), failed copies (Retry, Discard), recent outcomes; menu badge with the count |
-| Trash | the trash of each server: Put back, Delete now |
-| Settings | server address, root authority, access key, connection test |
-| Trust FOG | one-time enrolment of FOG's Secure Boot key on a PC with Secure Boot on (MOK, `sbmokpw=`) |
+| Home | readiness of the PC (UEFI, BitLocker, fast startup, hibernation, network cable on the FOG network, UEFI IPv4 network boot, Windows first in the boot order, screen, Secure Boot, FOG server, access key), last backup on the selected server ("See backups"), outcome of the last operation for 24 h ("Restart and do it now", "Cancel it"), the Windows disk with one box per partition (used and free space, backed up or never touched) |
+| Back up | backup of this PC to the selected server, with "Include system partitions", optional data partitions (unticked by default) and a note; "Restart and back up", then "Restart now" once FOG is ready |
+| Restore | restore of this PC from one of its six most recent backups on the selected server (reduced copies excluded, list read again when the screen opens), with before / after comparison and confirmation; "Restart and restore" |
+| Restore another PC | restore prepared from any working PC: same disk, replaced or wiped disk, smaller disk (reduced copy made on the server by `fogx-shrink`), live progress; **New PC…** registers a PC the server does not know yet |
+| Backups | the backups of every server, one column per server (Stored, Backing up…, + Copy here, Copying, Copy failed, In trash), filter All / By PC / This PC, **Trash (N)**; a click opens the details window |
+| Backup details | separate window: one card per server with Restore this PC… / Restore…, + Copy here, Cancel copy, Retry, Discard, Move to trash…, Put back |
+| PCs | every PC known to every FOG server (merged by MAC address): operation in progress with live progress, outcome of the last one, Secure Boot trust, network boot profile, "Known to …", "Also named …", five most recent backups with a tag per server, "Restore this PC…" or "Restore this PC from another…" |
+| Activity | In progress (Cancel), Needs attention (failed copies: Retry, Discard), Recent, on every server; menu badge with the count; **Trash (N)** |
+| Trash | the trash of each server, filter by server: days left, Put back, Delete now… |
+| Settings | FOG servers (Add server, Remove), name, address, certificate authority (Get from server, Choose file…, Use built-in) with its fingerprint, access key, Test connection with "Network start on this server"; About |
+| About | description, author, links to the source code and to the guide |
+| Update | download of a newer version published on the selected server, then restart (or "Update failed, this version stays") |
+| Trust FOG | one-time enrolment, per server, of FOG's Secure Boot key on a PC with Secure Boot on: signed network start (`fogx_pxe=secureboot`), FOG menu entry "Enroll Secure Boot Key (MOK attended setup)", confirmation in FogBackup afterwards |
 
 ## What a backup does
 
 1. Reads the PC (read only): Windows disk, partition roles, BitLocker, fast
-   startup, network cable, UEFI IPv4 network boot entry.
-2. In FOG: finds the host by the MAC address of the Ethernet adapter (or
-   creates it), creates the dated image `<host>-os-YYYY-MM-DD-HHMM`, sets the
-   host to that image with `fogx=os` and the Windows disk identifier
-   (`fogx_disk`), queues a capture task. With "Include system partitions"
-   unticked: image `<host>-win-…` of type "Partition N only", without fogx
-   (can only be restored to the same disk).
-3. No countdown: the screen waits for an explicit "Restart now" click.
+   startup, network cable, UEFI IPv4 network boot entry, boot order.
+2. Checks that this PC has nothing waiting on another FOG server of the
+   settings (see [Several FOG servers](#several-fog-servers-since-080)).
+3. In FOG (selected server): finds the host by the MAC address of the
+   Ethernet adapter (or creates it), creates the dated image
+   `<host>-os-YYYY-MM-DD-HHMM`, sets the host to that image with `fogx=os`
+   and the Windows disk identifier (`fogx_disk`), queues a capture task.
+   With "Include system partitions" unticked: image `<host>-win-…` of type
+   "Partition N only", without fogx (can only be restored to the same disk).
+4. No countdown: the screen waits for an explicit "Restart now" click.
    Only then, in Windows: fast startup turned off if it is on, hibernation
    turned off for good (`powercfg /hibernate off`: Windows deletes
    `hiberfil.sys`, so it is not in the image; FOS never writes to the disk),
    one-time network boot scheduled (`bcdedit /set {fwbootmgr} bootsequence`), restart.
-4. "Cancel", leaving the screen or closing FogBackup removes the FOG task and
-   the image created in step 2 if it is still empty: a FogBackup name, no
+5. "Cancel", leaving the screen or closing FogBackup removes the FOG task and
+   the image created in step 3 if it is still empty: a FogBackup name, no
    bytes on the server, no capture finished or running. FOG's API only
    deletes the image record, never files. A Windows restart without the
    click comes back to Windows.
@@ -264,17 +364,25 @@ Produces `src/Assets/FogBackup.ico` (16 to 256 px), `FogBackup-256.png` and
 `preview.png` (light and dark preview). The menu icons come from the Segoe
 Fluent Icons font of Windows 11.
 
-## Tool modes (testing)
+## Command-line options (tool modes)
 
 ```text
 FogBackup.exe --inspect file.json          state of the PC as JSON
-FogBackup.exe --check-server file.txt      connection test to FOG
+FogBackup.exe --check-server file.txt      connection test to the selected FOG server
+FogBackup.exe --fetch-ca <address> file.txt   authority published by a server and its SHA-256 fingerprint (what Get from server shows), nothing saved
 FogBackup.exe --snapshot home|backup|backups|restore|restoreother|pcs|activity|trash|settings file.png
 FogBackup.exe --demo --snapshot <screen> file.png   same, on the demo
 FogBackup.exe --demo                       demo mode (below)
-FogBackup.exe --screenshots <folder>       every screen of the guide, in demo mode
+FogBackup.exe --screenshots <folder>       the screenshots of the guide, in demo mode
 FogBackup.exe --uninstall                  uninstallation (Windows Settings → Apps)
+FogBackup.exe --portable                   runs from where it is: no installation, no update
 ```
+
+`<address>` is a server address such as `https://192.0.2.10/fog`.
+**Any** argument turns installation and updates off; `--portable` is just
+the conventional one for running a copy as it is. `--installed-from <path>`
+is internal: the installed copy receives it at its first start, to delete
+the downloaded one.
 
 `--snapshot` and `--screenshots` render **beyond the right edge of all the
 screens together** (Windows' virtual screen) and never show a window on any
@@ -283,19 +391,24 @@ monitor; then they exit.
 ## Demo mode and screenshots
 
 `--demo` starts FogBackup on a made-up PC ("OFFICE-PC", one 1 TB NVMe disk
-with Windows and a data partition) talking to a made-up FOG server
-([src/Services/Demo.cs](src/Services/Demo.cs)): FOG's REST API is answered
-in memory by an `HttpMessageHandler`, with a few PCs, backups and a capture
-in progress. Addresses are documentation values (RFC 5737 IP, RFC 7042
-MAC). **Nothing is changed on the PC**: no restart, no `bcdedit`, no
-`powercfg`, no settings saved. Useful to try the interface or to show it
-without a FOG server.
+with Windows and a "Data (D:)" partition) talking to two made-up FOG servers
+([src/Services/Demo.cs](src/Services/Demo.cs)), "Office" (`192.0.2.10`,
+selected) and "Travel" (`192.0.2.20`): FOG's REST API is answered in memory
+by an `HttpMessageHandler`. Each server has its own content, so that the
+several-server screens show something: a few PCs, backups and a capture in
+progress on Office; Travel lacks the newest backup, receives a copy in
+progress, has a failed copy and an item in its trash, and knows one PC under
+another name. Addresses are documentation values (RFC 5737
+IP, RFC 7042 MAC). **Nothing is changed on the PC**: no restart, no
+`bcdedit`, no `powercfg`, no settings saved. Useful to try the interface or
+to show it without a FOG server.
 
-`--screenshots <folder>` runs the demo off-screen and saves the 21 PNG
-files of [../docs/screenshots/](../docs/screenshots/) (scenes and clicks in
-[src/DemoScreenshots.cs](src/DemoScreenshots.cs)), then exits. Run it after
-a change to a screen, from a **Debug** build (the Release build asks for
-administrator rights):
+`--screenshots <folder>` runs the demo off-screen and saves the PNG files of
+[../docs/screenshots/](../docs/screenshots/) (scenes and clicks in
+[src/DemoScreenshots.cs](src/DemoScreenshots.cs)), then exits. The images
+follow the Windows theme (light or dark) of the PC that generates them. Run
+it after a change to a screen, from a **Debug** build (the Release build
+asks for administrator rights):
 
 ```text
 dotnet build src/FogBackup.csproj -c Debug -o build/debug

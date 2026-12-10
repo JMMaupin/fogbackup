@@ -26,8 +26,10 @@
 # copy of the postinit scripts, then unmounted if this script mounted it.
 #
 # Idempotent: run it again after any change to the repository or to site.conf;
-# files whose content did not change are left alone. Nothing is downloaded:
-# missing packages are reported, to be installed with apt first.
+# files whose content did not change are left alone. One file is downloaded:
+# the iPXE of FOG 1.5.9 for the ipxe-1.5.9 profile (FOG's GitHub repository,
+# fixed SHA-256; a warning if offline). Missing packages are reported, to be
+# installed with apt first.
 
 set -euo pipefail
 

@@ -2,22 +2,24 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.11.2, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.11.6, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); how the pieces fit together:
 [ARCHITECTURE.md](ARCHITECTURE.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
 
-In this guide, `192.0.2.10` stands for the address of your FOG server:
-replace it with yours. The screenshots come from FogBackup's demo mode
-(`FogBackup.exe --demo`): a fictitious PC "OFFICE-PC" and fictitious
-backups, so that every screen can be shown without a real network.
+In this guide, `192.0.2.10` stands for the address of your FOG server
+(`192.0.2.20` for a second one): replace it with yours. The screenshots come
+from FogBackup's demo mode (`FogBackup.exe --demo`): a fictitious PC
+"OFFICE-PC", two fictitious FOG servers, "Office" and "Travel", and
+fictitious backups, so that the screens can be shown without a real network.
 
 ## How it works
 
-**FogBackup** is a portable Windows application. It prepares the FOG server,
-restarts the PC from the network and follows the operation to the end.
-**FOS**, the small Linux that FOG loads over the network, reads or writes the
-disk while Windows is shut down, with the **fogx** extension.
+**FogBackup** is a Windows application, installed on each PC from the FOG
+server and kept up to date by it. It prepares the FOG server, restarts the
+PC from the network and follows the operation to the end. **FOS**, the small
+Linux that FOG loads over the network, reads or writes the disk while
+Windows is shut down, with the **fogx** extension.
 
 What is backed up: **Windows (C:) and its boot partitions** (EFI, MSR,
 Recovery). What is not, unless asked: the **data partitions** (D: and
@@ -27,7 +29,8 @@ copy…). Rare exception: a data partition of the Windows disk can be added to
 **one** backup (see "Back up this PC").
 
 A backup is a **dated image** on the FOG server's storage: the history is
-kept and you choose the date to restore.
+kept and you choose the date to restore. With several FOG servers, a backup
+can be copied from one to another.
 
 ![FogBackup and fogx: overall architecture](architecture.svg)
 
@@ -104,13 +107,19 @@ motherboard between the backup and the restore.
 
 1. Get the latest version from the FOG server (local network only) with
    **`Get-FogBackup.bat`**: double-click it, it downloads `FogBackup.exe`,
-   checks its hash (`version.json`) and puts it on the Desktop. Browsers
-   block `.exe` files; the .bat is not blocked (a file
-   downloaded by PowerShell does not carry the "comes from the Internet"
-   mark). Get the .bat itself from the server, at
+   checks its hash against `version.json` and puts it on the Desktop.
+   Browsers block `.exe` files; the .bat does not go through them, and marks
+   the exe itself as coming from the local network, with the address of the
+   server (`Zone.Identifier` stream: `ZoneId=1`, `HostUrl=…`): Windows does
+   not block it, and FogBackup knows which server it comes from. Get the
+   .bat itself from the server, at
    `http://192.0.2.10/fogbackup/Get-FogBackup.bat` (the server address is
-   already filled in); keep it on the Desktop or a USB stick (if the Desktop is on a data partition, it
-   survives restores). Without the .bat, in PowerShell:
+   already filled in); keep it on the Desktop or a USB stick (if the Desktop
+   is on a data partition, it survives restores). The .bat and the exe come
+   over plain HTTP on the local network: the hash check catches a damaged
+   download, not a forged one; updates afterwards go over HTTPS. Without the
+   .bat, in PowerShell (the exe then does not know its server: add it in
+   Settings, see "Several FOG servers"):
 
    ```powershell
    Invoke-WebRequest http://192.0.2.10/fogbackup/FogBackup.exe -OutFile $HOME\Desktop\FogBackup.exe
@@ -120,33 +129,72 @@ motherboard between the backup and the restore.
    **installs itself** in `C:\Program Files\FogBackup\` (shortcuts in the
    Start menu and on the Desktop, entry in Windows Settings → Apps, where it
    can be uninstalled; its settings and keys are kept), restarts from there
-   and deletes the downloaded copy. It then **updates itself**: at every
-   start, and when another FOG server is selected, a newer version published
-   on that server is downloaded, checked and installed, and FogBackup
-   restarts. It never goes back to an older version.
-3. The first time on this PC: **Settings** → paste the **access key** (it
-   starts with `fog_`) → **Save**. It is encrypted by Windows for this PC
-   only: on another PC, it must be entered again. If FogBackup was published
-   for your server (see [INSTALL.md](INSTALL.md)), the server address
-   (`https://192.0.2.10/fog`) and its certificate authority are already set;
-   otherwise, enter them on the same screen. For **another FOG server**
-   than the one FogBackup was published for: its address, its certificate
-   authority (**Choose file…**, see
-   [INSTALL.md §9.2](INSTALL.md#92-fogs-root-certificate)) and its own key;
-   **Use built-in** goes back to the authority built into FogBackup.
-   **Test connection** checks everything. Where the key comes from (created once by whoever installed
-   the FOG server): [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
+   and deletes the downloaded copy. It then **updates itself**, without
+   asking: at every start, and when another FOG server is selected, a newer
+   version published on that server is downloaded, checked and installed,
+   and FogBackup restarts. It never goes back to an older version; if the
+   download fails, "Update failed, this version stays" and the current
+   version carries on.
+3. The first time on this PC, FogBackup adds and selects the server it was
+   downloaded from, under the name that server announces: a **FOG server
+   added** message opens **Settings** (a FogBackup published for your
+   server, see [INSTALL.md](INSTALL.md), also has its address and
+   certificate authority built in). Paste the **access key** (it starts
+   with `fog_`) → **Save**. It is encrypted by Windows for this PC only: on
+   another PC, it must be entered again. **Test connection** checks
+   everything. Where the key comes from (created once per server by whoever
+   installed it): [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
+   Another server, or a FogBackup that does not know its server: see
+   "Several FOG servers" below.
 
-![Settings screen: server, certificate authority, access key](screenshots/settings.png)
+![Settings screen: FOG servers, address, certificate authority, access key](screenshots/settings.png)
 
 The first start, before the key is entered: the last line of Home is red,
 and **Back up now** stays greyed out until it is fixed.
 
 ![Home on the first start: access key not set](screenshots/home-first-start.png)
 
-The version number is shown at the bottom of the menu ("FogBackup 0.11.2")
-and in **Settings → About** (description, author, links to the source code
-and to this guide). The green dot "FOG server connected" confirms the link.
+The version number is shown at the bottom of the left bar ("FogBackup"
+followed by the number) and in **Settings → About** (description, author,
+links to the source code and to this guide). The green dot "FOG server
+connected" confirms the link with the selected server.
+
+## Several FOG servers
+
+FogBackup can work with several FOG servers (one at the office, one taken on
+the road, for example). **Settings** keeps one profile per server:
+
+- **Add server**, then a **Name** (shown in the left bar), the **FOG server
+  address** (`https://192.0.2.20/fog`), and **Get from server**: FogBackup
+  asks the server for its certificate authority and shows its **SHA-256
+  fingerprint** ("Trust this FOG server?"). Accept only if it is the same as
+  the one shown by the command `fogx-fingerprint` on that server.
+  **Choose file…** (`.cer`, `.crt`, `.der`, `.pem`, see
+  [INSTALL.md §9.2](INSTALL.md#92-fogs-root-certificate)) is the fallback;
+  **Use built-in**, shown only for the server FogBackup was built for, goes
+  back to the authority built into it. Then the **access key** of that
+  server (each server has its own keys), and **Save**.
+- **Remove** takes the server out of this PC's settings; nothing changes on
+  the server.
+- **Test connection** also shows a **Network start on this server** card:
+  whether the server answers only the PCs that have a backup or restore
+  waiting, the PCs it serves now, tasks waiting for more than a day (no
+  longer served), and the other network start servers seen on the network.
+- A FogBackup downloaded from another server adds that server by itself
+  when it starts ("FOG server added"), under the name that server announces,
+  once per server: a server removed afterwards does not come back.
+
+From two servers on, a **FOG server** picker appears at the bottom of the
+left bar, with a dot per server: green connected, grey checking, orange no
+access key on this PC, red key refused or unreachable (the tooltip says
+which). Backups, restores, Trust FOG and the lists of Home and Restore use
+the **selected server**; Backups, PCs, Activity and Trash show every server.
+Changing server keeps the screen you are on, read again for that server.
+
+Before preparing any operation, FogBackup checks that the PC has nothing
+waiting on **another** server: both servers would answer it at its next
+network start. If it has, **Task on another FOG server** offers to cancel it
+there (FogBackup needs that server's key); otherwise nothing is prepared.
 
 ## Home: is the PC ready?
 
@@ -157,26 +205,27 @@ green (or yellow) to back up.
 
 | Line | If it is red |
 | --- | --- |
-| UEFI firmware | PC in Legacy mode: switch to UEFI in the BIOS |
-| Secure Boot | Secure Boot on and FOG not trusted yet: "Trust FOG…" banner (see below) |
+| UEFI firmware | yellow only: PC in Legacy mode, restoring to a new disk is not supported; switch to UEFI in the BIOS |
 | BitLocker off | decrypt C: and wait for the end |
 | Fast startup off | yellow only: turned off automatically before the backup |
 | Hibernation off | yellow only: hibernation is turned off **for good** by the **Restart now** click; Windows then deletes `hiberfil.sys` (often 10 to 30 GB), which is not in the backup (since 0.6.4) |
 | Network cable on the FOG network | plug in the Ethernet cable. Also red if the cable leads to another network than the FOG server's; Wi-Fi does not count (the network start uses the cable). The detail names the card and its address |
 | Network start available (UEFI IPv4) | enable UEFI network boot in the BIOS |
+| Windows first in the boot order | yellow only: a network entry comes before Windows Boot Manager in the BIOS boot order, so each start waits up to a minute for the network. Put Windows Boot Manager first |
 | Screen: HDMI on ... | never red, information (since 0.6.6): connector and graphics card of the screen under Windows. The backup screens appear where the BIOS appears (FOS starts with `nomodeset`). Yellow if the screen is virtual or missing, or if the screens are on two graphics cards: check which one shows the BIOS |
-| FOG server reachable | FOG server stopped, or wrong address in Settings |
-| Access key set | enter the key in Settings |
+| Secure Boot | Secure Boot on and FOG not trusted yet by this PC on the selected server: "Trust FOG…" banner (see below) |
+| FOG server reachable | selected FOG server stopped, or wrong address in Settings |
+| Access key set | enter the key of the selected server in Settings |
 
 Example: a laptop on Wi-Fi only. The network start needs the cable, so
 the line is red and the detail says why.
 
 ![Home: network cable check red on a Wi-Fi-only PC](screenshots/home-wifi-only.png)
 
-
-Above it, Home shows the **latest backup** and, for 24 h, the **outcome of
-the last operation**: green (finished), red (failed), or yellow if it is
-still waiting because Windows restarted without going through the network
+Above it, Home shows the **latest backup** of this PC on the selected server
+(**See backups** opens the list) and, for 24 h, the **outcome of the last
+operation**: green (finished), red (failed), or yellow if it is still
+waiting because Windows restarted without going through the network
 ("**Restart and do it now**" to run it again, "**Cancel it**" to drop it).
 
 | Finished | Waiting | Failed |
@@ -184,11 +233,12 @@ still waiting because Windows restarted without going through the network
 | ![Backup finished banner](screenshots/home-backup-finished.png) | ![Backup still waiting banner](screenshots/home-backup-waiting.png) | ![Backup failed banner](screenshots/home-backup-failed.png) |
 
 In the middle, the **Windows disk**: one box per partition in the bar, with
-the used space in a dark shade and the free space in a light shade ("613.5 /
-688.5 GB"). Below, one line per partition: number and name, file system,
-size, used space (value, gauge, percentage) and **Backup**: "backed up"
-(always backed up) or "never touched" (data, never read unless ticked).
-Hovering over a box gives the details.
+the used space in a dark shade and the free space in a light shade
+("Windows (C:) · 180 / 475 GB": used / size). Below, one line per
+partition: number and name, file system, size, used space (value, gauge,
+percentage) and **Backup**: "backed up" (always backed up) or "never
+touched" (data, never read unless ticked). Hovering over a box gives the
+details.
 
 ## Back up this PC
 
@@ -196,14 +246,16 @@ Hovering over a box gives the details.
 
 ![Back up screen: system partitions, data partitions, note](screenshots/backup.png)
 
-1. **Back up now** (or the **Back up** menu).
+1. **Back up now** (or the **Back up** menu). The backup goes to the
+   selected FOG server.
 2. Leave **Include system partitions** ticked (normal case). Unticked: C:
    only, restorable on the same disk only.
 3. **Data partitions** (rare): each one is listed under its name and letter
-   ("NVME (F:)"), **unticked**. Ticking it adds it to this backup only
+   ("Data (D:)"), **unticked**. Ticking it adds it to this backup only
    (`-osdata-` name): a much bigger and longer backup (estimate shown). Only
    possible with "Include system partitions" and on a GPT disk.
-4. An optional **note** ("before changing the SSD"…), then **Back up**.
+4. An optional **note** ("before changing the SSD"…), then **Restart and
+   back up**.
 5. FogBackup prepares FOG, then **waits** on "Ready to back up": no countdown
    (since 0.6.3). Save your work, then **Restart now**. **Cancel**, leaving
    the screen or closing FogBackup cancels everything: the task and the
@@ -225,8 +277,9 @@ together with the system (D:, F:…): before a risky operation, for example.
 This is not a file backup; it is the whole partition, at a given date.
 
 - **When backing up**: tick the partition ("Data (D:)") in **Back up**. The
-  backup is named `<pc>-osdata-<date>`, its badge in **Backups** is
-  "Windows + boot + data".
+  backup is named `<pc>-osdata-<date>`; its type, shown in the details
+  window (and in **Backups** when it has no note), is "Windows + boot +
+  data".
 
   ![Back up with the data partition ticked: estimate of the larger backup](screenshots/backup-with-data.png)
 
@@ -260,8 +313,15 @@ To go back to the state of a backup: failed update, virus, damaged Windows.
 
 ![Restore screen: backup to restore and before/after comparison](screenshots/restore.png)
 
-1. **Restore** → choose the backup (date).
-2. Read the before/after comparison, tick the confirmation, **Restore**.
+1. **Restore** → choose the backup (date). The list shows the six most
+   recent backups of this PC on the selected server, without the reduced
+   copies (`-small`); it is read again each time the screen opens. A backup
+   chosen elsewhere (**Restore this PC…** in the details window) is selected
+   for you; if it is not in the list, a warning asks you to check the
+   choice. **Restore another PC…**, at the top right, opens the other
+   restore.
+2. Read the before/after comparison, tick the confirmation ("I understand
+   that Windows goes back to …"), **Restart and restore**.
 
    ![Restore confirmation ticked](screenshots/restore-confirmed.png)
 
@@ -282,17 +342,17 @@ Start menu) comes back to Windows, and the task is cancelled. If the home
 screen shows a pending restore, **Restart and do it now** asks again, naming
 the backup.
 
-`-osdata-` backup: an **Also put back NVME (F:)…** box, unticked, appears.
-Ticking it also puts the data partition back in the state of the backup:
-everything that changed on it since is lost (the confirmation says so).
-Unticked, F: stays as it is.
+`-osdata-` backup: an **Also put back Data (D:) as it was on …** box,
+unticked, appears. Ticking it also puts the data partition back in the state
+of the backup: everything that changed on it since is lost (the confirmation
+says so). Unticked, D: stays as it is.
 
 ## Restore another PC (disk replaced, PC that no longer starts)
 
-This is done from **any working PC** that has FogBackup.
+This is done from **any working PC** that has FogBackup, on the selected FOG
+server.
 
 ![Restore another PC: PC to restore and backup](screenshots/restore-other.png)
-
 
 1. **Restore another PC** → **PC to restore** → **Backup** (an `-os-`
    backup).
@@ -325,6 +385,29 @@ Windows recovery partition (WinRE) follows.
 If the screen is closed and reopened during the operation, it reopens by
 itself on the PC being restored.
 
+### A PC that FOG does not know yet: New PC…
+
+The FOG server only answers the PCs that have a task waiting, so a PC it has
+never seen (bought new, or known to another server only) must be registered
+first:
+
+1. **Restore another PC** → **New PC…** (next to **PC to restore**): the
+   card "Register a PC that FOG does not know yet" opens.
+2. On that PC: cable plugged in, power on, **F12** at the logo, choose the
+   network (**IPv4**). The server does not answer it yet: the PC goes on to
+   its disk or stops, that is expected.
+3. Within a minute it appears in the list (MAC address, firmware, time, number
+   of attempts; requests of the last 15 minutes, refreshed by itself). Choose
+   it. If FOG already knows it (without a task), it is simply selected. If
+   another server of the settings knows it, its name and network start
+   profile are reused.
+4. Check the **Name in FOG** (15 characters: letters, digits, dashes), then
+   **Register**.
+5. Choose the backup (tick **The disk was replaced or wiped** for a new
+   disk), **Prepare the restore**, and start the PC on the network again.
+
+![New PC…: an unknown PC seen on the network, to register](screenshots/restore-other-new-pc.png)
+
 ### Smaller disk: the reduced copy
 
 The backup is made for the size of the original disk. For a smaller disk,
@@ -342,7 +425,8 @@ the server builds a **reduced copy** (`…-small`), without touching the PC:
 
 ## Typical scenario: replace the disk of a PC
 
-1. On the PC, with FogBackup: check Home (all green), **Back up**.
+1. On the PC, with FogBackup: check Home (all green), **Back up now** →
+   **Restart and back up**.
 2. Save the user's files that are on D: (or elsewhere) separately: FogBackup
    does not back them up.
 3. Shut down, fit the new disk.
@@ -355,10 +439,11 @@ the server builds a **reduced copy** (`…-small`), without touching the PC:
 ## Secure Boot: have FOG trusted (once per PC)
 
 With Secure Boot on, the PC accepts FOG only after it has enrolled its key.
-Home says so: "Secure Boot is on: this PC must trust FOG once".
+Home says so: "Secure Boot is on: this PC must trust FOG once". Each FOG
+server signs with its own key: with several servers, this is done once per
+PC **and per server** (Home asks again when another server is selected).
 
 ![Home: Secure Boot on, FOG not trusted yet](screenshots/home-secure-boot.png)
-
 
 1. **Trust FOG…** → **Prepare** → sit in front of the PC screen →
    **Restart now**.
@@ -392,58 +477,118 @@ those with an operation in progress first:
 
 - **the state**: operation in progress with its live bar (GB copied, time
   left), or outcome of the last one ("Restored", "Backed up", "… failed",
-  date and duration);
-- **the markers**: "This PC", Secure Boot trusted ("trusts FOG"), network
-  boot profile;
-- **its backups**: the five most recent with date, type (Windows + boot,
-  + data, Windows only, smaller disk) and size, and a dot per FOG server
-  (green: stored, blue: copy in progress, struck through: in the trash). A
-  click opens the backup's details;
-- **"Restore this PC from another…"**: opens Restore another PC already set
-  to this PC.
+  date and duration), with the server that ran it;
+- **the markers**: "This PC", "Secure Boot: trusts FOG", network start
+  profile ("Network start: …"); with several servers, "Known to …" (the
+  servers that have this PC) and, when its name differs from one server to
+  another, "Also named …";
+- **its backups**: the five most recent with date, type ("Windows + boot",
+  "Windows + boot + data", "Windows only", "Smaller disk") and size; with
+  several servers, a three-letter tag per server (the start of its name:
+  "OFF", "TRA"): green stored, blue backup, copy or put back in progress,
+  orange copy failed, grey struck through in the trash, faded when the
+  server cannot be reached. A click opens the backup's **details window**;
+- **the button**: **Restore this PC…** on the card of the PC you are using
+  (opens Restore), **Restore this PC from another…** on the others (opens
+  Restore another PC already set to that PC). It is greyed out while an
+  operation runs, or when the selected server has no backup of that PC
+  (choose another server, or copy a backup there first).
 
-An operation in progress names the server running it. A PC is recognised by
-its network card (MAC address) on every server: when it carries different
-names on different servers, its card says "Also named …". The screen
-updates by itself. A backup is linked to a PC by its name, or because a task
-of that PC used it. Those that belong to no PC are listed in a "Not linked
-to a PC" card: the total at the top counts everything.
+A PC is recognised by its network card (MAC address) on every server: one
+card, even if it carries different names. A backup is linked to a PC by its
+name (one of the PC's names on any server, or, for the PC you are using, its
+Windows name), or because a task of that PC used it; a reduced copy follows
+its original. Those that belong to no PC are listed in a "Not linked to a
+PC" card: the total at the top counts everything. A server that cannot be
+read is named at the top ("… can't be read: this PC has no access key for
+it", or "… is not reachable"). The screen updates by itself.
 
 ## Backup list, copies and trash
 
-**Backups** lists the backups with their type ("Windows + boot", "Windows
-only", "Smaller disk") and **one column per FOG server** of the settings:
-Stored, **+ Copy here** (copy to that server), copy in progress, Copy
-failed, In trash. "target" marks the selected server, where new backups go.
-Filter at the top: **All**, **By PC**, **This PC**.
+**Backups** lists the backups of every server, most recent first: the PC
+("This PC" for yours), the date and the note (or the type when there is no
+note: "Windows + boot", "Windows + boot + data", "Windows only", "Smaller
+disk"), the size, and **one column per FOG server** of the settings:
 
-![Backups screen: the backups and where each one is stored](screenshots/backups.png)
+- **Stored**;
+- **Backing up…**: the backup is being written there;
+- **+ Copy here**: copy the backup to that server (greyed out if that server
+  cannot receive copies);
+- **Copying N %** or **Checking N %**, with a bar (**Waiting…** before it
+  starts);
+- **Copy failed**;
+- **In trash**;
+- "—": not on that server, or the server cannot be read.
 
-A click on a backup opens its **details** in a separate window, next to
-FogBackup: one card per server, with Restore…, Copy here and **Move to
-trash…**. The details follow the backup selected and close when the screen
-changes.
+"target" marks the selected server, where new backups go. Filter at the top:
+**All**, **By PC** (with the PC to show), **This PC** (default). **Trash
+(N)** and **Refresh** at the top right.
 
-**Copy here** copies a backup to another FOG server (from the selected
+![Backups screen with two servers: stored, copy in progress, failed copy, in trash](screenshots/backups.png)
+
+### The details window
+
+A click on a backup (in Backups or PCs) opens its **details** in a separate
+window, placed to the right of FogBackup (afterwards, where you moved it):
+PC, date, note, size, type and name, then one card per server with its state
+and what can be done there:
+
+- stored: **Restore this PC…** (your PC: opens Restore on that backup) or
+  **Restore…** (another PC: opens Restore another PC set to that PC); both
+  select that server first. **Move to trash…**;
+- not on that server: **+ Copy here** ("from …, each file checked");
+- copy in progress: bar and time left, **Cancel copy**;
+- copy failed: the reason, **Retry** or **Discard**;
+- in the trash: **Put back**, with the days left;
+- being backed up: nothing until the backup is finished.
+
+The window follows the backup selected and closes when the screen changes.
+
+![Details window: one card per server, with its actions](screenshots/backup-details.png)
+
+### Copying to another server
+
+**+ Copy here** copies a backup to another FOG server (from the selected
 server if it has it, otherwise from the first one that has it). The
 receiving server copies the files itself and reads every one back to
 compare it with the original before the copy can be restored; nothing is
 ever overwritten, and the original is never changed. Count a few minutes
-per 10 GB.
+per 10 GB. A backup in the trash of the receiving server is not copied
+again: put it back instead.
 
-**Activity** shows everything that runs on the servers: backups, restores
-and copies in progress (with Cancel), failed copies (Retry or Discard) and
-the latest operations. The badge of the menu counts the operations in
-progress.
+### Activity
+
+**Activity** shows what happens on every server, in three sections:
+
+- **In progress**: backups, restores, Secure Boot steps, copies, moves to
+  and from the trash, with the server, the percentage and the time left;
+  **Cancel** stops a task or a copy;
+- **Needs attention** (only when there is something): failed copies, with
+  **Retry** or **Discard**;
+- **Recent**: the latest finished operations (backed up, restored, copied,
+  moved to trash, put back, deleted).
+
+The badge of the menu counts the operations in progress.
+
+![Activity screen: in progress, needs attention, recent](screenshots/activity.png)
+
+### Trash
 
 **Deleting a backup**: in its details, **Move to trash…** on one server. It
 goes to the **trash of that server only** and stays there 30 days; the
 other servers keep their copy. Refused if the backup is protected in FOG
 or in use (backup, restore or copy in progress). For the most recent backup
-of a PC, a second confirmation is asked. The **Trash** screen (button at
-the top of Backups) puts it back (**Put back**) or deletes it at once
-(**Delete now…**, cannot be undone). Keep at least the latest backup that
-has been **restored successfully** once.
+of a PC, a second confirmation is asked.
+
+The **Trash** screen (**Trash (N)** button at the top of Backups and
+Activity) lists, for each backup, its PC, its date, its server, its size and
+when it will be deleted for good ("in N days"). A filter shows one server
+at a time when several have a trash. **Put back** restores it on the same
+server, with its name and note; **Delete now…** erases it at once, after a
+confirmation (cannot be undone). Keep at least the latest backup that has
+been **restored successfully** once.
+
+![Trash screen: backups set aside, days left, Put back and Delete now](screenshots/trash.png)
 
 Never delete a folder of the image storage by hand.
 
@@ -477,9 +622,12 @@ sequence fails tells where to look (cable and firmware, DHCP, TFTP, task).
 | --- | --- |
 | "Back up now" greyed out | a red line on Home: fix it |
 | The PC restarts into Windows without backing up | Home: yellow "waiting" banner → **Restart and do it now**; otherwise check UEFI IPv4 network boot in the BIOS |
-| The PC does not start from the network (F12) | cable? UEFI network boot enabled? choose **IPv4**, not IPv6 |
+| The PC does not start from the network (F12) | cable? UEFI network boot enabled? choose **IPv4**, not IPv6. A PC without a task is not answered by the server: start the operation from FogBackup first; a PC FOG does not know: **New PC…** |
+| "Task on another FOG server" | this PC already has a backup, restore or Secure Boot step waiting on another server: **Yes** cancels it there and goes on here; without that server's key on this PC, cancel it on that server first |
+| "… can't be read: this PC has no access key for it" (PCs, Backups, details) | enter that server's key in Settings, or remove the server from the settings |
+| "Update failed, this version stays" | the current version carries on; the update is tried again at the next start and at the next change of server |
 | "udhcpc: no lease", then "Failed to get an IP via DHCP!" on screen (FOS) | the PC has lost the network: nothing was written, the task is still waiting. Turn the PC off (mains unplugged for 10 s), start again. If even the network boot no longer gets through, with the link lights on: restart the network **switch** (already seen with a small desk switch that no longer forwarded the PC's port). If the server has the 10-second boot delay (see [INSTALL.md](INSTALL.md)), "Sleeping 10 seconds…" on screen is normal |
-| "Verification failed: Security Policy Violation" on screen | Secure Boot on and FOG not trusted: **Trust FOG** |
+| "Verification failed: Security Policy Violation" on screen | Secure Boot on and FOG not trusted (by this PC, for this server): **Trust FOG** |
 | "this disk does not match the backup" on screen | other disk or Windows reinstalled: nothing was written. Start again with **The disk was replaced or wiped** |
 | "disk too small" on screen | smaller disk: reduced copy |
 | "this PC has N internal disks and nothing says which one holds Windows" | PC with several disks backed up without FogBackup 0.5.3 or later: run the operation again from FogBackup on the PC. Nothing was read or written |
@@ -487,15 +635,15 @@ sequence fails tells where to look (cable and firmware, DHCP, TFTP, task).
 | "several disks carry the id…" | two cloned disks carry the same identifier: unplug the clone for the duration of the operation |
 | Black screen after the download (ASUS X201EP…) | firmware that rejects the recent iPXE: see "Special PCs" in [INSTALL.md](INSTALL.md#11-special-pcs-and-firmware-pitfalls) |
 | After a restore to a new disk, the PC does not find Windows | rare: fogx recreates the boot entry; otherwise F12 → Windows Boot Manager, or a rescue tool on a USB stick able to start an installed Windows |
-| A prepared restore must no longer take place | **Cancel the prepared restore** (Restore another PC), or **Cancel it** on the PC's Home |
-| FogBackup rejects the key | key copied incompletely, or disabled in FOG: issue a new one, see [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup) |
+| A prepared restore must no longer take place | **Cancel the prepared restore** (Restore another PC), **Cancel** in Activity, or **Cancel it** on the PC's Home |
+| FogBackup rejects the key | key copied incompletely, issued on another server, or disabled in FOG: issue a new one, see [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup) |
 
 ## What not to do
 
 - Tick "The disk was replaced or wiped" for a PC whose D: you want to keep:
   the whole disk is wiped.
 - Restore the factory Secure Boot keys in the BIOS.
-- Enable the PXE options of the network's DHCP server (Internet box, NAS,
+- Enable the PXE options of the network's DHCP server (ISP router, NAS,
   router), or add a second DHCP server: the FOG server's proxy DHCP serves
   the network boot.
 - Delete folders of the image storage by hand.

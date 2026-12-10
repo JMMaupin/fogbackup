@@ -3,7 +3,9 @@
 
 The FOG server publishes its events (fogx-events, every 15 s) in
 events.json: a task starts, finishes or fails, a reduced copy (fogx-shrink)
-starts, is ready or fails. This relay reads that file and POSTs one JSON
+starts, is ready or fails, a copy of a backup from another FOG server
+(fogx-copy) finishes or fails (its start is not notified: FogBackup follows
+it live). This relay reads that file and POSTs one JSON
 notification per new event to NOTIFY_URL. It runs anywhere that can reach
 both: a Docker host (see compose.yaml), the FOG server itself, a PC.
 
@@ -18,7 +20,8 @@ Configuration, by environment variables:
   EVENTS_CA      FOG's root certificate authority (DER .cer or PEM) used to
                  check the server's HTTPS certificate; empty: the system's
                  authorities
-  NOTIFY_URL     endpoint that receives the notifications (required)
+  NOTIFY_URL     endpoint that receives the notifications (required), for
+                 example http://192.0.2.20:8080/notify
   NOTIFY_TOKEN   optional: sent as "Authorization: Bearer <token>"
   NOTIFY_LINK    optional: "url" field of each notification (page to open
                  when the notification is clicked); empty: no such field

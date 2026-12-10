@@ -285,7 +285,7 @@ public partial class PcsView : UserControl
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             var tb = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             tb.Inlines.Add(new Run(e.Created is DateTime c ? $"{c:d MMM HH:mm}" : e.Name) { FontWeight = FontWeights.SemiBold });
-            tb.Inlines.Add(new Run($" · {(all ? e.Name : e.Kind)} · {DiskBar.Gb(e.Size)}"));
+            tb.Inlines.Add(new Run($" · {(all ? e.Name : e.Kind)} · {(e.Cells.Any(c => c.State == Presence.Capturing) ? "backing up" : DiskBar.Gb(e.Size))}"));
             row.Children.Add(tb);
             if (Several)
                 foreach (var cell in e.Cells)

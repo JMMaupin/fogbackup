@@ -5,7 +5,8 @@ namespace FogBackup.Services;
 //   fogx=os          fogx backup (Windows + system partitions)
 //   fogx_wipe=1      wipe for a single restore (removed afterwards)
 //   fogx_pxe=…       network boot profile (fogx-pxe-sync on the FOG server)
-//   sbmokpw=…        password of a Secure Boot enrolment (removed afterwards)
+//   sbmokpw=…        password of a Secure Boot enrolment set by earlier
+//                    versions: FogBackup and fogx-clear-wipe remove it
 //   fogx_data=…      GUIDs of the data partitions to add to ONE backup
 //                    (removed afterwards)
 //   fogx_restore_data=1  also restore the image's data partitions,

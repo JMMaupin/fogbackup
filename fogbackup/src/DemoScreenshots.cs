@@ -110,10 +110,33 @@ static class DemoScreenshots
             await Settle(500);
             await Shot("restore-other-new-pc");
         }
+        // Every FOG server of the settings (0.11.0): Office and Travel differ
         await Scene(new("backups"), "backups");
+        await Settle(2500);
+        if (Find<ToggleButton>(w.Host.Content as DependencyObject).FirstOrDefault(b => b.Content as string == "All") is { } all)
+            all.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, all));
         await Shot("backups");
+        // Floating details window of a backup copied to Travel, off screen like the main window
+        if (state.Catalog.Entries.FirstOrDefault(e => e.Name.StartsWith("office-pc-os-") && e.Cells.Any(c => c.Copy != null)) is { } copying)
+        {
+            Views.BackupDetailsWindow.OffScreen = true;
+            Views.BackupDetailsWindow.Open(w, state, copying.Name);
+            await Settle(1500);
+            if (Application.Current.Windows.OfType<Views.BackupDetailsWindow>().FirstOrDefault() is { } details)
+            {
+                MainWindow.SaveSnapshot(details, Path.Combine(folder, "backup-details.png"));
+                details.Close();
+            }
+        }
         await Scene(new("pcs"), "pcs");
+        await Settle(2500);
         await Shot("pcs");
+        await Scene(new("activity"), "activity");
+        await Settle(2500);
+        await Shot("activity");
+        await Scene(new("trash"), "trash");
+        await Settle(2500);
+        await Shot("trash");
         await Scene(new("settings"), "settings");
         await Shot("settings");
         // About box (0.9.2), off screen like the main window

@@ -2,23 +2,25 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.11.2, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.11.6, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; organisation de l'ensemble (en anglais) :
 [ARCHITECTURE.md](ARCHITECTURE.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
 
-Dans ce guide, `192.0.2.10` désigne l'adresse de votre serveur FOG : la
-remplacer par la vôtre. Les captures d'écran viennent du mode démo de
-FogBackup (`FogBackup.exe --demo`) : un PC fictif « OFFICE-PC » et des
-sauvegardes fictives, pour montrer chaque écran sans vrai réseau. L'interface
-de FogBackup est en anglais ; ses libellés sont cités tels quels.
+Dans ce guide, `192.0.2.10` désigne l'adresse de votre serveur FOG
+(`192.0.2.20` pour un second) : la remplacer par la vôtre. Les captures
+d'écran viennent du mode démo de FogBackup (`FogBackup.exe --demo`) : un PC
+fictif « OFFICE-PC », deux serveurs FOG fictifs, « Office » et « Travel », et
+des sauvegardes fictives, pour montrer les écrans sans vrai réseau.
+L'interface de FogBackup est en anglais ; ses libellés sont cités tels quels.
 
 ## Le principe
 
-**FogBackup** est une application Windows portable. Elle prépare le serveur
-FOG, fait redémarrer le PC sur le réseau et suit l'opération jusqu'au bout.
-C'est **FOS**, le petit Linux de FOG chargé par le réseau, qui lit ou écrit
-le disque pendant que Windows est arrêté, avec l'extension **fogx**.
+**FogBackup** est une application Windows, installée sur chaque PC depuis le
+serveur FOG et tenue à jour par lui. Elle prépare le serveur FOG, fait
+redémarrer le PC sur le réseau et suit l'opération jusqu'au bout. C'est
+**FOS**, le petit Linux de FOG chargé par le réseau, qui lit ou écrit le
+disque pendant que Windows est arrêté, avec l'extension **fogx**.
 
 Ce qui est sauvegardé : **Windows (C:) et ses partitions de démarrage**
 (EFI, MSR, Recovery). Ce qui ne l'est pas, sauf demande : les **partitions de
@@ -29,7 +31,8 @@ rare : une partition de données du disque de Windows peut être ajoutée à
 **une** sauvegarde (voir « Sauvegarder ce PC »).
 
 Une sauvegarde est une **image datée** sur le stockage du serveur FOG : on
-garde l'historique et on choisit la date à restaurer.
+garde l'historique et on choisit la date à restaurer. Avec plusieurs
+serveurs FOG, une sauvegarde peut être copiée de l'un à l'autre.
 
 ![Architecture d'ensemble de FogBackup et fogx](architecture.svg)
 
@@ -108,13 +111,19 @@ restauration.
 
 1. Prendre la dernière version sur le serveur FOG (réseau local seulement)
    avec **`Get-FogBackup.bat`** : double-clic, il télécharge `FogBackup.exe`,
-   vérifie son empreinte (`version.json`) et le pose sur le Bureau. Le
-   navigateur bloque les `.exe` ; le .bat, non (un fichier
-   téléchargé par PowerShell n'a pas la marque « vient d'Internet »). Le
-   .bat lui-même se prend sur le serveur, à
-   `http://192.0.2.10/fogbackup/Get-FogBackup.bat` (l'adresse du serveur y
-   est déjà inscrite) ; le garder sur le Bureau ou une clé USB (si le Bureau est sur une partition de
-   données, il survit aux restaurations). Sans le .bat, en PowerShell :
+   vérifie son empreinte avec `version.json` et le pose sur le Bureau. Le
+   navigateur bloque les `.exe` ; le .bat ne passe pas par lui, et marque
+   lui-même l'exe comme venant du réseau local, avec l'adresse du serveur
+   (flux `Zone.Identifier` : `ZoneId=1`, `HostUrl=…`) : Windows ne le bloque
+   pas, et FogBackup sait de quel serveur il vient. Le .bat lui-même se prend
+   sur le serveur, à `http://192.0.2.10/fogbackup/Get-FogBackup.bat`
+   (l'adresse du serveur y est déjà inscrite) ; le garder sur le Bureau ou
+   une clé USB (si le Bureau est sur une partition de données, il survit aux
+   restaurations). Le .bat et l'exe arrivent en HTTP simple sur le réseau
+   local : le contrôle d'empreinte détecte un téléchargement abîmé, pas un
+   fichier falsifié ; les mises à jour passent ensuite par HTTPS. Sans le
+   .bat, en PowerShell (l'exe ne connaît alors pas son serveur : l'ajouter
+   dans Settings, voir « Plusieurs serveurs FOG ») :
 
    ```powershell
    Invoke-WebRequest http://192.0.2.10/fogbackup/FogBackup.exe -OutFile $HOME\Desktop\FogBackup.exe
@@ -125,35 +134,77 @@ restauration.
    dans le menu Démarrer et sur le Bureau, entrée dans Paramètres →
    Applications, d'où il se désinstalle ; ses réglages et ses clés sont
    gardés), se relance depuis là et efface la copie téléchargée. Ensuite il
-   **se met à jour tout seul** : à chaque lancement, et quand on choisit un
-   autre serveur FOG, une version plus récente publiée sur ce serveur est
-   téléchargée, vérifiée et installée, puis FogBackup se relance. Jamais de
-   retour à une version plus ancienne.
-3. La première fois sur ce PC : **Settings** → coller la **clé d'accès**
-   (elle commence par `fog_`) → **Save**. Elle est chiffrée par Windows pour
-   ce PC seulement : sur un autre PC, il faut la saisir à nouveau. Si
-   FogBackup a été publié pour votre serveur (voir [INSTALL.md](INSTALL.md)),
-   l'adresse du serveur (`https://192.0.2.10/fog`) et son autorité de
-   certificat sont déjà réglées ; sinon, les saisir dans le même écran.
-   Pour **un autre serveur FOG** que celui pour lequel FogBackup a été
-   publié : son adresse, son autorité de certificat (**Choose file…**, voir
-   [INSTALL.md §9.2](INSTALL.md#92-fogs-root-certificate)) et sa propre clé ;
-   **Use built-in** revient à l'autorité intégrée à FogBackup.
-   **Test connection** vérifie le tout. D'où vient la clé (créée une fois par
-   celui qui a installé le serveur FOG) :
-   [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup).
+   **se met à jour tout seul**, sans rien demander : à chaque lancement, et
+   quand on choisit un autre serveur FOG, une version plus récente publiée
+   sur ce serveur est téléchargée, vérifiée et installée, puis FogBackup se
+   relance. Jamais de retour à une version plus ancienne ; si le
+   téléchargement échoue, « Update failed, this version stays » et la
+   version en place continue.
+3. La première fois sur ce PC, FogBackup ajoute et choisit le serveur d'où
+   il a été téléchargé, sous le nom que ce serveur annonce : un message
+   **FOG server added** ouvre **Settings** (un FogBackup publié pour votre
+   serveur, voir [INSTALL.md](INSTALL.md), a aussi son adresse et son
+   autorité de certificat intégrées). Coller la **clé d'accès** (elle
+   commence par `fog_`) → **Save**. Elle est chiffrée par Windows pour ce PC
+   seulement : sur un autre PC, il faut la saisir à nouveau. **Test
+   connection** vérifie le tout. D'où vient la clé (créée une fois par
+   serveur par celui qui l'a installé) :
+   [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup). Un autre
+   serveur, ou un FogBackup qui ne connaît pas son serveur : voir
+   « Plusieurs serveurs FOG » plus bas.
 
-![Écran Settings : serveur, autorité de certificat, clé d'accès](screenshots/settings.png)
+![Écran Settings : serveurs FOG, adresse, autorité de certificat, clé d'accès](screenshots/settings.png)
 
 Au premier lancement, avant la saisie de la clé : la dernière ligne de
 l'accueil est rouge, et **Back up now** reste grisé tant qu'elle l'est.
 
 ![Accueil au premier lancement : clé d'accès absente](screenshots/home-first-start.png)
 
-Le numéro de version est affiché en bas du menu (« FogBackup 0.11.2 ») et
-dans **Settings → About** (description, auteur, liens vers le code source et
-vers ce guide). La pastille verte « FOG server connected » confirme la
-liaison.
+Le numéro de version est affiché en bas de la barre de gauche
+(« FogBackup » suivi du numéro) et dans **Settings → About** (description,
+auteur, liens vers le code source et vers ce guide). La pastille verte
+« FOG server connected » confirme la liaison avec le serveur choisi.
+
+## Plusieurs serveurs FOG
+
+FogBackup peut travailler avec plusieurs serveurs FOG (un au bureau, un
+emporté en déplacement, par exemple). **Settings** garde un profil par
+serveur :
+
+- **Add server**, puis un **Name** (affiché dans la barre de gauche),
+  l'adresse (**FOG server address**, `https://192.0.2.20/fog`), et **Get
+  from server** : FogBackup demande au serveur son autorité de certificat et
+  affiche son **empreinte SHA-256** (« Trust this FOG server? »). N'accepter
+  que si c'est la même que celle qu'affiche la commande `fogx-fingerprint`
+  sur ce serveur. **Choose file…** (`.cer`, `.crt`, `.der`, `.pem`, voir
+  [INSTALL.md §9.2](INSTALL.md#92-fogs-root-certificate)) reste en secours ;
+  **Use built-in**, affiché seulement pour le serveur pour lequel FogBackup
+  a été compilé, revient à l'autorité intégrée. Puis la **clé d'accès** de ce
+  serveur (chaque serveur a ses clés), et **Save**.
+- **Remove** retire le serveur des réglages de ce PC ; rien ne change sur le
+  serveur.
+- **Test connection** montre aussi une carte **Network start on this
+  server** : si le serveur ne répond qu'aux PC qui ont une sauvegarde ou une
+  restauration en attente, les PC qu'il sert en ce moment, les tâches en
+  attente depuis plus d'un jour (plus servies), et les autres serveurs de
+  démarrage réseau vus sur le réseau.
+- Un FogBackup téléchargé depuis un autre serveur ajoute ce serveur de
+  lui-même à son lancement (« FOG server added »), sous le nom que ce serveur
+  annonce, une fois par serveur : un serveur retiré ensuite ne revient pas.
+
+Dès deux serveurs, un sélecteur **FOG server** apparaît en bas de la barre
+de gauche, avec une pastille par serveur : verte connecté, grise en cours de
+vérification, orange sans clé d'accès sur ce PC, rouge clé refusée ou
+serveur injoignable (l'infobulle précise). Sauvegardes, restaurations,
+Trust FOG et les listes de l'accueil et de Restore portent sur le **serveur
+choisi** ; Backups, PCs, Activity et Trash montrent tous les serveurs.
+Changer de serveur garde l'écran affiché, relu pour ce serveur.
+
+Avant de préparer toute opération, FogBackup vérifie que le PC n'a rien en
+attente sur **un autre** serveur : les deux serveurs lui répondraient à son
+prochain démarrage réseau. Si c'est le cas, **Task on another FOG server**
+propose de l'annuler là-bas (il faut la clé de ce serveur) ; sinon rien
+n'est préparé.
 
 ## L'accueil : le PC est-il prêt ?
 
@@ -164,24 +215,25 @@ jaune) pour sauvegarder.
 
 | Ligne | Si elle est rouge |
 | --- | --- |
-| UEFI firmware | PC en mode Legacy : passer en UEFI dans le BIOS |
-| Secure Boot | Secure Boot actif et FOG pas encore approuvé : bandeau « Trust FOG… » (voir plus bas) |
+| UEFI firmware | jaune seulement : PC en mode Legacy, la restauration sur un disque neuf n'est pas possible ; passer en UEFI dans le BIOS |
 | BitLocker off | déchiffrer C: et attendre la fin |
 | Fast startup off | jaune seulement : coupé automatiquement avant la sauvegarde |
 | Hibernation off | jaune seulement : la mise en veille prolongée est coupée **pour de bon** au clic sur **Restart now** ; Windows supprime alors `hiberfil.sys` (souvent 10 à 30 Go), qui n'entre pas dans la sauvegarde (depuis la 0.6.4) |
 | Network cable on the FOG network | brancher l'Ethernet. Rouge aussi si le câble mène à un autre réseau que celui du serveur FOG ; le Wi-Fi ne compte pas (le démarrage réseau passe par le câble). Le détail nomme la carte et son adresse |
 | Network start available (UEFI IPv4) | activer le démarrage réseau UEFI dans le BIOS |
+| Windows first in the boot order | jaune seulement : une entrée réseau passe avant Windows Boot Manager dans l'ordre de démarrage du BIOS, et chaque démarrage attend le réseau jusqu'à une minute. Mettre Windows Boot Manager en premier |
 | Screen: HDMI on … | jamais rouge, information (depuis la 0.6.6) : prise et carte graphique de l'écran sous Windows. Les écrans de la sauvegarde s'affichent là où s'affiche le BIOS (FOS démarre en `nomodeset`). Jaune si l'écran est virtuel ou absent, ou si les écrans sont sur deux cartes graphiques : vérifier lequel montre le BIOS |
-| FOG server reachable | serveur FOG arrêté, ou mauvaise adresse dans Settings |
-| Access key set | saisir la clé dans Settings |
+| Secure Boot | Secure Boot actif et FOG pas encore approuvé par ce PC sur le serveur choisi : bandeau « Trust FOG… » (voir plus bas) |
+| FOG server reachable | serveur FOG choisi arrêté, ou mauvaise adresse dans Settings |
+| Access key set | saisir la clé du serveur choisi dans Settings |
 
 Exemple : un portable en Wi-Fi seulement. Le démarrage réseau passe par le
 câble : la ligne est rouge et le détail dit pourquoi.
 
 ![Accueil : ligne du câble réseau rouge sur un PC en Wi-Fi seulement](screenshots/home-wifi-only.png)
 
-
-Au-dessus, l'accueil montre la **dernière sauvegarde** et, pendant 24 h,
+Au-dessus, l'accueil montre la **dernière sauvegarde** de ce PC sur le
+serveur choisi (**See backups** ouvre la liste) et, pendant 24 h,
 l'**issue de la dernière opération** : vert (finie), rouge (échouée), ou
 jaune si elle est restée en attente parce que Windows a redémarré sans passer
 par le réseau (« **Restart and do it now** » pour la relancer, « **Cancel
@@ -193,11 +245,11 @@ it** » pour l'abandonner).
 
 Au milieu, le **disque de Windows** : une case par partition dans la barre,
 avec la place occupée en teinte foncée et la place libre en teinte claire
-(« 613.5 / 688.5 GB »). Dessous, une ligne par partition : numéro et nom,
-système de fichiers, taille, place occupée (valeur, jauge, pourcentage) et
-**Backup** : « backed up » (toujours sauvegardée) ou « never touched »
-(données, jamais lues sauf si on les coche). Le survol d'une case donne le
-détail.
+(« Windows (C:) · 180 / 475 GB » : occupé / taille). Dessous, une ligne par
+partition : numéro et nom, système de fichiers, taille, place occupée
+(valeur, jauge, pourcentage) et **Backup** : « backed up » (toujours
+sauvegardée) ou « never touched » (données, jamais lues sauf si on les
+coche). Le survol d'une case donne le détail.
 
 ## Sauvegarder ce PC
 
@@ -205,15 +257,17 @@ détail.
 
 ![Écran Back up : partitions système, partitions de données, note](screenshots/backup.png)
 
-1. **Back up now** (ou menu **Back up**).
+1. **Back up now** (ou menu **Back up**). La sauvegarde va sur le serveur
+   FOG choisi.
 2. Laisser **Include system partitions** coché (cas normal). Décoché : C:
    seule, restaurable seulement sur le même disque.
 3. **Partitions de données** (rare) : chacune est listée sous son nom et sa
-   lettre (« NVME (F:) »), **décochée**. La cocher l'ajoute à cette
+   lettre (« Data (D:) »), **décochée**. La cocher l'ajoute à cette
    sauvegarde seulement (nom `-osdata-`) : sauvegarde bien plus grosse et plus
    longue (estimation affichée). Possible seulement avec « Include system
    partitions » et sur un disque GPT.
-4. Une **note** facultative (« avant changement de SSD »…), puis **Back up**.
+4. Une **note** facultative (« avant changement de SSD »…), puis **Restart
+   and back up**.
 5. FogBackup prépare FOG, puis **attend** « Ready to back up » : pas de
    compte à rebours (depuis la 0.6.3). Enregistrer son travail, puis
    **Restart now**. **Cancel**, quitter l'écran ou fermer FogBackup annule
@@ -236,8 +290,9 @@ exemple. Ce n'est pas une sauvegarde de fichiers ; c'est la partition entière,
 à une date.
 
 - **À la sauvegarde** : cocher la partition (« Data (D:) ») dans **Back up**.
-  La sauvegarde s'appelle `<pc>-osdata-<date>`, son badge dans **Backups**
-  est « Windows + boot + data ».
+  La sauvegarde s'appelle `<pc>-osdata-<date>` ; son type, affiché dans la
+  fenêtre de détail (et dans **Backups** quand elle n'a pas de note), est
+  « Windows + boot + data ».
 
   ![Back up avec la partition de données cochée : estimation de la sauvegarde plus grosse](screenshots/backup-with-data.png)
 
@@ -272,8 +327,15 @@ abîmé.
 
 ![Écran Restore : sauvegarde à restaurer et comparaison avant/après](screenshots/restore.png)
 
-1. **Restore** → choisir la sauvegarde (date).
-2. Lire la comparaison avant/après, cocher la confirmation, **Restore**.
+1. **Restore** → choisir la sauvegarde (date). La liste montre les six
+   sauvegardes les plus récentes de ce PC sur le serveur choisi, sans les
+   copies réduites (`-small`) ; elle est relue à chaque ouverture de
+   l'écran. Une sauvegarde choisie ailleurs (**Restore this PC…** dans la
+   fenêtre de détail) est présélectionnée ; si elle n'est pas dans la liste,
+   un avertissement demande de vérifier le choix. **Restore another PC…**,
+   en haut à droite, ouvre l'autre restauration.
+2. Lire la comparaison avant/après, cocher la confirmation (« I understand
+   that Windows goes back to … »), **Restart and restore**.
 
    ![Confirmation de restauration cochée](screenshots/restore-confirmed.png)
 
@@ -294,17 +356,17 @@ Windows sans ce clic (mise à jour, menu Démarrer) revient sur Windows, et la
 tâche est annulée. Si l'accueil montre une restauration en attente,
 **Restart and do it now** redemande confirmation en nommant la sauvegarde.
 
-Sauvegarde `-osdata-` : une case **Also put back NVME (F:)…**, décochée,
-apparaît. La cocher remet aussi la partition de données dans l'état de la
-sauvegarde : tout ce qui y a changé depuis est perdu (la confirmation le
-dit). Décochée, F: reste telle qu'elle est.
+Sauvegarde `-osdata-` : une case **Also put back Data (D:) as it was on …**,
+décochée, apparaît. La cocher remet aussi la partition de données dans l'état
+de la sauvegarde : tout ce qui y a changé depuis est perdu (la confirmation
+le dit). Décochée, D: reste telle qu'elle est.
 
 ## Restaurer un autre PC (disque changé, PC qui ne démarre plus)
 
-Se fait depuis **n'importe quel PC qui marche** et qui a FogBackup.
+Se fait depuis **n'importe quel PC qui marche** et qui a FogBackup, sur le
+serveur FOG choisi.
 
 ![Restore another PC : PC à restaurer et sauvegarde](screenshots/restore-other.png)
-
 
 1. **Restore another PC** → **PC to restore** → **Backup** (une sauvegarde
    `-os-`).
@@ -337,6 +399,29 @@ D:). La partition de récupération de Windows (WinRE) suit.
 Si l'écran est fermé puis rouvert pendant l'opération, il se rouvre de
 lui-même sur le PC en cours de restauration.
 
+### Un PC que FOG ne connaît pas encore : New PC…
+
+Le serveur FOG ne répond qu'aux PC qui ont une tâche en attente : un PC qu'il
+n'a jamais vu (neuf, ou connu d'un autre serveur seulement) doit d'abord être
+inscrit :
+
+1. **Restore another PC** → **New PC…** (à côté de **PC to restore**) : la
+   carte « Register a PC that FOG does not know yet » s'ouvre.
+2. Sur ce PC : câble branché, allumer, **F12** au logo, choisir le réseau
+   (**IPv4**). Le serveur ne lui répond pas encore : le PC passe à son
+   disque ou s'arrête, c'est normal.
+3. Dans la minute, il apparaît dans la liste (adresse MAC, firmware, heure,
+   nombre de tentatives ; demandes des 15 dernières minutes, mise à jour
+   toute seule). Le choisir. Si FOG le connaît déjà (sans tâche), il est
+   simplement sélectionné. Si un autre serveur des réglages le connaît, son
+   nom et son profil de démarrage réseau sont repris.
+4. Vérifier le nom (**Name in FOG**, 15 caractères : lettres, chiffres,
+   tirets), puis **Register**.
+5. Choisir la sauvegarde (cocher **The disk was replaced or wiped** pour un
+   disque neuf), **Prepare the restore**, et redémarrer le PC sur le réseau.
+
+![New PC… : un PC inconnu vu sur le réseau, à inscrire](screenshots/restore-other-new-pc.png)
+
 ### Disque plus petit : la copie réduite
 
 La sauvegarde est faite pour la taille du disque d'origine. Pour un disque
@@ -355,7 +440,8 @@ toucher au PC :
 
 ## Scénario type : changer le disque d'un PC
 
-1. Sur le PC, avec FogBackup : vérifier l'accueil (tout vert), **Back up**.
+1. Sur le PC, avec FogBackup : vérifier l'accueil (tout vert), **Back up
+   now** → **Restart and back up**.
 2. Récupérer à part les fichiers de l'utilisateur qui sont sur D: (ou
    ailleurs) : FogBackup ne les sauvegarde pas.
 3. Éteindre, poser le nouveau disque.
@@ -369,9 +455,11 @@ toucher au PC :
 
 Avec Secure Boot actif, le PC n'accepte FOG qu'après avoir enregistré sa clé.
 L'accueil le signale : « Secure Boot is on: this PC must trust FOG once ».
+Chaque serveur FOG signe avec sa propre clé : avec plusieurs serveurs, c'est
+une fois par PC **et par serveur** (l'accueil le redemande quand on choisit
+un autre serveur).
 
 ![Accueil : Secure Boot actif, FOG pas encore approuvé](screenshots/home-secure-boot.png)
-
 
 1. **Trust FOG…** → **Prepare** → se mettre devant l'écran du PC →
    **Restart now**.
@@ -405,60 +493,123 @@ réglages, ceux qui ont une opération en cours en premier :
 
 - **l'état** : opération en cours avec sa barre en direct (Go copiés, temps
   restant), ou issue de la dernière (« Restored », « Backed up »,
-  « … failed », date et durée) ;
-- **les repères** : « This PC », Secure Boot approuvé (« trusts FOG »),
-  profil de démarrage réseau ;
-- **ses sauvegardes** : les cinq plus récentes avec date, type (Windows +
-  boot, + data, Windows only, smaller disk) et taille, et une pastille par
-  serveur FOG (vert : présente, bleu : copie en cours, barré : dans la
-  corbeille). Un clic ouvre la fiche de la sauvegarde ;
-- **« Restore this PC from another… »** : ouvre Restore another PC déjà réglé
-  sur ce PC.
+  « … failed », date et durée), avec le serveur qui l'a menée ;
+- **les repères** : « This PC », « Secure Boot: trusts FOG », profil de
+  démarrage réseau (« Network start: … ») ; avec plusieurs serveurs,
+  « Known to … » (les serveurs qui ont ce PC) et, quand son nom change d'un
+  serveur à l'autre, « Also named … » ;
+- **ses sauvegardes** : les cinq plus récentes avec date, type (« Windows +
+  boot », « Windows + boot + data », « Windows only », « Smaller disk ») et
+  taille ; avec plusieurs serveurs, une étiquette de trois lettres par
+  serveur (le début de son nom : « OFF », « TRA ») : verte présente, bleue
+  sauvegarde, copie ou remise en cours, orange copie échouée, grise barrée dans la
+  corbeille, estompée quand le serveur est injoignable. Un clic ouvre la
+  **fenêtre de détail** de la sauvegarde ;
+- **le bouton** : **Restore this PC…** sur la carte du PC où l'on travaille
+  (ouvre Restore), **Restore this PC from another…** sur les autres (ouvre
+  Restore another PC déjà réglé sur ce PC). Il est grisé pendant une
+  opération, ou quand le serveur choisi n'a aucune sauvegarde de ce PC
+  (choisir un autre serveur, ou y copier d'abord une sauvegarde).
 
-Une opération en cours indique le serveur qui la mène. Un PC est reconnu par
-sa carte réseau (adresse MAC) sur tous les serveurs : s'il porte des noms
-différents d'un serveur à l'autre, sa carte l'indique (« Also named … »).
-L'écran se met à jour tout seul. Une sauvegarde est rattachée à un PC par son
-nom, ou parce qu'une tâche de ce PC l'a utilisée. Celles qui ne vont à aucun
-PC sont listées dans une carte « Not linked to a PC » : le total en haut
-compte tout.
+Un PC est reconnu par sa carte réseau (adresse MAC) sur tous les serveurs :
+une seule carte, même s'il porte des noms différents. Une sauvegarde est
+rattachée à un PC par son nom (l'un des noms du PC sur n'importe quel
+serveur, ou, pour le PC où l'on travaille, son nom Windows), ou parce qu'une
+tâche de ce PC l'a utilisée ; une copie réduite suit son original. Celles qui
+ne vont à aucun PC sont listées dans une carte « Not linked to a PC » : le
+total en haut compte tout. Un serveur illisible est signalé en haut
+(« … can't be read: this PC has no access key for it », ou « … is not
+reachable »). L'écran se met à jour tout seul.
 
 ## Liste des sauvegardes, copies et corbeille
 
-**Backups** liste les sauvegardes avec leur type (« Windows + boot »,
-« Windows only », « Smaller disk ») et **une colonne par serveur FOG** des
-réglages : Stored, **+ Copy here** (copie vers ce serveur), copie en cours,
-Copy failed, In trash. « target » marque le serveur choisi, où vont les
-nouvelles sauvegardes. Filtre en haut : **All**, **By PC**, **This PC**.
+**Backups** liste les sauvegardes de tous les serveurs, les plus récentes en
+haut : le PC (« This PC » pour le vôtre), la date et la note (ou le type
+s'il n'y a pas de note : « Windows + boot », « Windows + boot + data »,
+« Windows only », « Smaller disk »), la taille, et **une colonne par serveur
+FOG** des réglages :
 
-![Écran Backups : les sauvegardes et leur présence sur chaque serveur](screenshots/backups.png)
+- **Stored** ;
+- **Backing up…** : la sauvegarde est en cours d'écriture sur ce serveur ;
+- **+ Copy here** : copier la sauvegarde vers ce serveur (grisé si ce
+  serveur ne peut pas recevoir de copies) ;
+- **Copying N %** ou **Checking N %**, avec une barre (**Waiting…** avant
+  le début) ;
+- **Copy failed** ;
+- **In trash** ;
+- « — » : absente de ce serveur, ou serveur illisible.
 
-Un clic sur une sauvegarde ouvre sa **fiche** dans une fenêtre à part, posée
-à côté de FogBackup : une carte par serveur, avec Restore…, Copy here et
-**Move to trash…**. La fiche suit la sauvegarde choisie et se ferme quand on
-change d'écran.
+« target » marque le serveur choisi, où vont les nouvelles sauvegardes.
+Filtre en haut : **All**, **By PC** (avec le PC à montrer), **This PC** (par
+défaut). **Trash (N)** et **Refresh** en haut à droite.
 
-**Copy here** copie une sauvegarde vers un autre serveur FOG (depuis le
+![Écran Backups avec deux serveurs : présente, copie en cours, copie échouée, dans la corbeille](screenshots/backups.png)
+
+### La fenêtre de détail
+
+Un clic sur une sauvegarde (dans Backups ou PCs) ouvre sa **fiche** dans une
+fenêtre à part, posée à droite de FogBackup (ensuite, là où on l'a
+déplacée) : PC, date, note, taille, type et nom, puis une carte par serveur
+avec son état et ce qu'on peut y faire :
+
+- présente : **Restore this PC…** (votre PC : ouvre Restore sur cette
+  sauvegarde) ou **Restore…** (un autre PC : ouvre Restore another PC réglé
+  sur ce PC) ; les deux choisissent d'abord ce serveur. **Move to trash…** ;
+- absente de ce serveur : **+ Copy here** (« from …, each file checked ») ;
+- copie en cours : barre et temps restant, **Cancel copy** ;
+- copie échouée : la raison, **Retry** ou **Discard** ;
+- dans la corbeille : **Put back**, avec les jours restants ;
+- en cours de sauvegarde : rien tant que la sauvegarde n'est pas finie.
+
+La fenêtre suit la sauvegarde choisie et se ferme quand on change d'écran.
+
+![Fenêtre de détail : une carte par serveur, avec ses actions](screenshots/backup-details.png)
+
+### Copier vers un autre serveur
+
+**+ Copy here** copie une sauvegarde vers un autre serveur FOG (depuis le
 serveur choisi s'il l'a, sinon depuis le premier qui l'a). Le serveur qui
 reçoit copie lui-même les fichiers et relit chacun pour le comparer à
 l'original avant que la copie puisse être restaurée ; rien n'est jamais
 écrasé, et l'original n'est jamais modifié. Compter quelques minutes par
-10 Go.
+10 Go. Une sauvegarde dans la corbeille du serveur qui reçoit n'est pas
+recopiée : la remettre en place.
 
-**Activity** montre tout ce qui tourne sur les serveurs : sauvegardes,
-restaurations et copies en cours (avec Cancel), copies échouées (Retry ou
-Discard) et les dernières opérations. La pastille du menu compte les
-opérations en cours.
+### Activity
+
+**Activity** montre ce qui se passe sur tous les serveurs, en trois
+sections :
+
+- **In progress** : sauvegardes, restaurations, étapes Secure Boot, copies,
+  mises à la corbeille et remises en place, avec le serveur, le pourcentage
+  et le temps restant ; **Cancel** arrête une tâche ou une copie ;
+- **Needs attention** (seulement s'il y a quelque chose) : copies échouées,
+  avec **Retry** ou **Discard** ;
+- **Recent** : les dernières opérations finies (sauvegardée, restaurée,
+  copiée, mise à la corbeille, remise en place, supprimée).
+
+La pastille du menu compte les opérations en cours.
+
+![Écran Activity : en cours, à traiter, récent](screenshots/activity.png)
+
+### Corbeille
 
 **Supprimer une sauvegarde** : dans sa fiche, **Move to trash…** sur un
 serveur. Elle va dans la **corbeille de ce serveur seulement** et y reste
 30 jours ; les autres serveurs gardent leur copie. Refusé si la sauvegarde
 est protégée dans FOG ou utilisée (sauvegarde, restauration ou copie en
 cours). Pour la plus récente d'un PC, une deuxième confirmation est
-demandée. L'écran **Trash** (bouton en haut de Backups) permet de la
-remettre en place (**Put back**) ou de l'effacer tout de suite
-(**Delete now…**, irréversible). Garder au moins la dernière sauvegarde
-**restaurée avec succès** une fois.
+demandée.
+
+L'écran **Trash** (bouton **Trash (N)** en haut de Backups et d'Activity)
+liste, pour chaque sauvegarde, son PC, sa date, son serveur, sa taille et
+quand elle sera effacée pour de bon (« in N days »). Un filtre montre un
+serveur à la fois quand plusieurs ont une corbeille. **Put back** la remet
+sur le même serveur, avec son nom et sa note ; **Delete now…** l'efface tout
+de suite, après confirmation (irréversible). Garder au moins la dernière
+sauvegarde **restaurée avec succès** une fois.
+
+![Écran Trash : sauvegardes mises de côté, jours restants, Put back et Delete now](screenshots/trash.png)
 
 Ne jamais effacer à la main un dossier du stockage des images.
 
@@ -493,9 +644,12 @@ où chercher (câble et firmware, DHCP, TFTP, tâche).
 | --- | --- |
 | « Back up now » grisé | une ligne rouge sur l'accueil : la corriger |
 | Le PC redémarre sous Windows sans sauvegarder | accueil : bandeau jaune « waiting » → **Restart and do it now** ; sinon vérifier le démarrage réseau UEFI IPv4 dans le BIOS |
-| Le PC ne démarre pas sur le réseau (F12) | câble ? démarrage réseau UEFI activé ? choisir **IPv4**, pas IPv6 |
+| Le PC ne démarre pas sur le réseau (F12) | câble ? démarrage réseau UEFI activé ? choisir **IPv4**, pas IPv6. Le serveur ne répond pas à un PC sans tâche : lancer d'abord l'opération depuis FogBackup ; un PC que FOG ne connaît pas : **New PC…** |
+| « Task on another FOG server » | ce PC a déjà une sauvegarde, une restauration ou une étape Secure Boot en attente sur un autre serveur : **Yes** l'annule là-bas et continue ici ; sans la clé de ce serveur sur ce PC, l'annuler d'abord sur ce serveur |
+| « … can't be read: this PC has no access key for it » (PCs, Backups, fiche) | saisir la clé de ce serveur dans Settings, ou retirer le serveur des réglages |
+| « Update failed, this version stays » | la version en place continue ; la mise à jour est retentée au lancement suivant et au prochain changement de serveur |
 | « udhcpc: no lease », puis « Failed to get an IP via DHCP! » à l'écran (FOS) | le PC n'a plus de réseau : rien n'a été écrit, la tâche attend toujours. Éteindre le PC (secteur débranché 10 s), relancer. Si même le démarrage réseau n'aboutit plus, voyants allumés : redémarrer le **switch** réseau (cas déjà vu avec un petit switch de bureau qui ne relayait plus le port du PC). Si le serveur a la pause de démarrage de 10 s (voir [INSTALL.md](INSTALL.md)), « Sleeping 10 seconds… » à l'écran est normal |
-| « Verification failed: Security Policy Violation » à l'écran | Secure Boot actif et FOG pas approuvé : **Trust FOG** |
+| « Verification failed: Security Policy Violation » à l'écran | Secure Boot actif et FOG pas approuvé (par ce PC, pour ce serveur) : **Trust FOG** |
 | « this disk does not match the backup » à l'écran | autre disque ou Windows réinstallé : rien n'a été écrit. Recommencer avec **The disk was replaced or wiped** |
 | « disk too small » à l'écran | disque plus petit : copie réduite |
 | « this PC has N internal disks and nothing says which one holds Windows » | PC à plusieurs disques sauvegardé sans FogBackup 0.5.3 ou plus récent : relancer l'opération depuis FogBackup sur le PC. Rien n'a été lu ni écrit |
@@ -503,17 +657,17 @@ où chercher (câble et firmware, DHCP, TFTP, tâche).
 | « several disks carry the id… » | deux disques clonés portent le même identifiant : débrancher le clone le temps de l'opération |
 | Écran noir après le téléchargement (ASUS X201EP…) | firmware qui refuse l'iPXE récent : voir « Special PCs » dans [INSTALL.md](INSTALL.md#11-special-pcs-and-firmware-pitfalls) |
 | Après une restauration sur disque neuf, le PC ne trouve pas Windows | rare : fogx recrée l'entrée de démarrage ; sinon F12 → Windows Boot Manager, ou un outil de dépannage sur clé USB capable de démarrer un Windows installé |
-| Une restauration préparée ne doit plus avoir lieu | **Cancel the prepared restore** (Restore another PC), ou **Cancel it** sur l'accueil du PC |
-| FogBackup refuse la clé | clé recopiée incomplètement, ou désactivée dans FOG : en émettre une nouvelle, voir [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup) |
+| Une restauration préparée ne doit plus avoir lieu | **Cancel the prepared restore** (Restore another PC), **Cancel** dans Activity, ou **Cancel it** sur l'accueil du PC |
+| FogBackup refuse la clé | clé recopiée incomplètement, émise sur un autre serveur, ou désactivée dans FOG : en émettre une nouvelle, voir [INSTALL.md §9.1](INSTALL.md#91-fog-account-for-fogbackup) |
 
 ## Ce qu'il ne faut pas faire
 
 - Cocher « The disk was replaced or wiped » pour un PC dont on veut garder
   D: : tout le disque est effacé.
 - Remettre les clés Secure Boot d'usine dans le BIOS.
-- Activer les options PXE du serveur DHCP du réseau (box, NAS, routeur), ou
-  ajouter un second serveur DHCP : c'est le proxy DHCP du serveur FOG qui sert
-  le démarrage réseau.
+- Activer les options PXE du serveur DHCP du réseau (box du fournisseur
+  d'accès, NAS, routeur), ou ajouter un second serveur DHCP : c'est le proxy
+  DHCP du serveur FOG qui sert le démarrage réseau.
 - Effacer à la main les dossiers du stockage des images.
 - Modifier les arguments d'un hôte dans FOG (`fogx=os`, `fogx_pxe=`…) sans
   savoir ce qu'ils font : FogBackup les gère.

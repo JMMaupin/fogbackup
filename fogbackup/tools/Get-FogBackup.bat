@@ -19,7 +19,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  if ($base.Contains('@')) { throw 'This copy has no server address: take Get-FogBackup.bat from the FOG server (/fogbackup/Get-FogBackup.bat).' }" ^
   "  $v = Invoke-RestMethod \"$base/version.json\" -TimeoutSec 10;" ^
   "  Write-Host ('Version on the server: ' + $v.version + ' (' + [math]::Round($v.bytes / 1MB) + ' MB, published ' + $v.published + ')');" ^
-  "  if (Test-Path $dest) { Write-Host ('Version on this PC:    ' + (Get-Item $dest).VersionInfo.ProductVersion) }" ^
+  "  $inst = Join-Path $env:ProgramFiles 'FogBackup\FogBackup.exe';" ^
+  "  $mine = @($inst, $dest) | Where-Object { Test-Path $_ } | Select-Object -First 1;" ^
+  "  if ($mine) { Write-Host ('Version on this PC:    ' + (Get-Item $mine).VersionInfo.ProductVersion) }" ^
   "  if (Get-Process FogBackup -ErrorAction SilentlyContinue) { throw 'FogBackup is open: close it, then run this file again.' }" ^
   "  Write-Host 'Downloading...';" ^
   "  $ProgressPreference = 'SilentlyContinue';" ^

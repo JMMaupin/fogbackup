@@ -27,7 +27,8 @@ relay: fog_notify.py (15 s) ◄─────────────┘ ──
   (`/usr/local/sbin/fogx-events`, `fogx-events.timer`) spots the state
   changes of FOG tasks (types 1 and 2, deploy and capture) and of the
   `fogx-shrink` and `fogx-copy` status files, and keeps the last 50 numbered events in
-  `events.json` (host and image names, times, durations: nothing secret).
+  `events.json` (host and image names, times, durations: nothing secret),
+  which FogBackup's Activity screen also reads.
   State: `/var/lib/fogx/events-state.json`.
 - **Relay**: [fog_notify.py](fog_notify.py), standard library only
   (Python 3.8 or later), one pass every `POLL_INTERVAL` seconds. It runs
@@ -43,7 +44,8 @@ logged. FOG server off: logged, nothing else.
 
 ## Configuration
 
-Environment variables:
+Environment variables only: the relay does not read fogx's `site.conf`.
+One relay per FOG server (one `EVENTS_URL`).
 
 | Variable | Required | Meaning |
 | --- | --- | --- |

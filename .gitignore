@@ -1,5 +1,6 @@
 # Values of one installation (copy of site.conf.example): never committed
 site.conf
+site*.conf
 # Certificates of a FOG server (FOG_ROOT_CA) and keys
 *.cer
 *.crt
