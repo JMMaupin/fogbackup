@@ -110,7 +110,7 @@ public partial class App : Application
         {
             var shots = new MainWindow
             {
-                Left = offLeft, Top = offTop, Width = 1100, Height = 860,
+                Left = offLeft, Top = offTop, Width = 1100, Height = 860, ShowInTaskbar = false,
                 ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
             };
             shots.ScreenshotFolder = Path.GetFullPath(args[1]);
