@@ -10,6 +10,7 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        UseDarkColors();
         // English interface: numbers and dates in English format too
         var en = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = en;
@@ -99,23 +100,29 @@ public partial class App : Application
             Demo.On = true;
             Demo.Reset(new("home"));
         }
-        if (e.Args.Length == 2 && e.Args[0] == "--screenshots")
+        // Rendering with no visible window: beyond the right edge of all the
+        // screens together (-4000 lands on a screen when there are several)
+        var offLeft = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth + 4000;
+        var offTop = SystemParameters.VirtualScreenTop;
+        // "--demo" can go with "--snapshot": renders a screen in demo mode
+        var args = e.Args.Where(a => a != "--demo").ToArray();
+        if (args.Length == 2 && args[0] == "--screenshots")
         {
             var shots = new MainWindow
             {
-                Left = -4000, Top = -4000, Width = 1100, Height = 860,
+                Left = offLeft, Top = offTop, Width = 1100, Height = 860,
                 ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
             };
-            shots.ScreenshotFolder = Path.GetFullPath(e.Args[1]);
+            shots.ScreenshotFolder = Path.GetFullPath(args[1]);
             shots.Show();
             return;
         }
         // "--snapshot <screen> file.png": renders a screen to an image (interface
         // check), window off screen, then exits
-        if (e.Args.Length == 3 && e.Args[0] == "--snapshot")
+        if (args.Length == 3 && args[0] == "--snapshot")
         {
-            var w = new MainWindow { Left = -4000, Top = -4000, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
-            w.SnapshotRequest = (e.Args[1], e.Args[2]);
+            var w = new MainWindow { Left = offLeft, Top = offTop, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
+            w.SnapshotRequest = (args[1], args[2]);
             w.Show();
             return;
         }
@@ -150,4 +157,25 @@ public partial class App : Application
 
     // Exe installed in Program Files and kept up to date by itself (Installer, Updater)
     public static bool SelfManaged { get; private set; }
+
+    // Windows dark theme (ThemeMode="System"): the status colours of
+    // Styles.xaml, made for a light background, become hard to read. Same
+    // keys, light tints (those of Windows in dark mode). Read at start: a
+    // change of theme applies at the next start.
+    void UseDarkColors()
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        if (key?.GetValue("AppsUseLightTheme") is not int light || light != 0) return;
+        foreach (var (name, hex) in new[]
+                 {
+                     ("WindowsBrush", "#60CDFF"), ("OkBrush", "#6CCB5F"), ("WarnBrush", "#FFB454"),
+                     ("FailBrush", "#F1707A"), ("SystemPartBrush", "#9AA8B6"),
+                 })
+        {
+            var b = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
+            b.Freeze();
+            Resources[name] = b;
+        }
+    }
+
 }

@@ -1,0 +1,8 @@
+[Unit]
+Description=fogx: trash of FOG backups (30 days)
+After=mariadb.service mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fogx-trash

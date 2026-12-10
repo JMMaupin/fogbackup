@@ -51,7 +51,33 @@ public sealed record FogImage(int Id, string Name, string Path, string Descripti
     public bool IsInCopy => Description.StartsWith("[fogx-copy", StringComparison.Ordinal);
     public bool CopyPending => Description.StartsWith(CopyMark, StringComparison.Ordinal);
     public bool CopyFailed => Description.StartsWith(CopyFailedMark, StringComparison.Ordinal);
+
+    // Request record for the trash (fogx-trash, 0.11.0): not a backup, never
+    // shown; the server handles it and removes it within 15 s
+    public const string UntrashMark = "[fogx-untrash] ", PurgeMark = "[fogx-purge] ";
+    public bool IsRequest => Description.StartsWith(UntrashMark, StringComparison.Ordinal)
+                             || Description.StartsWith(PurgeMark, StringComparison.Ordinal);
+
+    // Image protected in FOG ("Protected" box): never put in the trash
+    public bool Protected { get; init; }
 }
+
+// Trash of a server (fogx-trash, /fogx-status/trash.json). Available: fogx-trash
+// is installed on that server.
+public sealed record TrashItem(string Key, string Name, string Path, string Description, DateTime? Created,
+                               int PartitionTypeId, int GroupId, long Size, DateTime? Deleted, DateTime? PurgeAfter);
+public sealed record TrashAction(DateTime? Time, string Action, string Name, long Size);
+public sealed record TrashResult(int RequestId, string Kind, string Key, string State, string Message);
+public sealed record TrashStatus(bool Available, IReadOnlyList<TrashItem> Items, IReadOnlyList<TrashAction> Recent,
+                                 IReadOnlyList<TrashResult> Results)
+{
+    public static readonly TrashStatus None = new(false, [], [], []);
+}
+
+// Event published by fogx-events (/fogx-status/events.json): kind backup, restore,
+// shrink, copy; state started, done, failed, cancelled
+public sealed record FogEvent(int Id, string Kind, string State, string Image, string Host, DateTime? Time,
+                              int? Minutes, string Source);
 
 // Master storage node of a FOG storage group: where the image files are
 public sealed record FogStorageNode(string Name, string Ip, string Path);
@@ -207,7 +233,42 @@ public sealed class FogClient : IDisposable
     public async Task<IReadOnlyList<FogImage>> ListImagesAsync(CancellationToken ct = default, bool withCopies = false)
     {
         var page = await SendAsync(HttpMethod.Get, "image?start=0&length=1000", null, ct);
-        return page?["data"]?.AsArray().Select(n => ToImage(n!)).Where(i => withCopies || !i.IsInCopy).ToList() ?? [];
+        return page?["data"]?.AsArray().Select(n => ToImage(n!))
+                   .Where(i => !i.IsRequest && (withCopies || !i.IsInCopy)).ToList() ?? [];
+    }
+
+    // Request to this server's fogx-trash: put back (untrash) or delete for good
+    // (purge) the trash entry "key". Request record with a unique name; its id
+    // gives the outcome in trash.json (results).
+    public async Task<int> RequestTrashAsync(string mark, string key, int storageGroupId, CancellationToken ct = default)
+    {
+        var name = $"fogx-req-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}-{Random.Shared.Next(0x10000):x4}";
+        return (await CreateImageAsync(name, mark + key, storageGroupId, ct: ct)).Id;
+    }
+
+    // Trash of the server; TrashStatus.None if fogx-trash is not installed there
+    public async Task<TrashStatus> GetTrashAsync(CancellationToken ct = default)
+    {
+        var o = await GetStatusFileAsync("trash.json", ct);
+        if (o == null) return TrashStatus.None;
+        return new TrashStatus(true,
+            o["items"]?.AsArray().Select(n => new TrashItem(Str(n!["key"]), Str(n["name"]), Str(n["path"]), Str(n["description"]),
+                    Local(Str(n["created"]), utc: true), Int(n["partition_type"]), Int(n["group"]), Long(n["size"]),
+                    Local(Str(n["deleted"])), Local(Str(n["purge_after"])))).ToList() ?? [],
+            o["recent"]?.AsArray().Select(n => new TrashAction(Local(Str(n!["time"])), Str(n["action"]), Str(n["name"]), Long(n["size"])))
+                .ToList() ?? [],
+            o["results"]?.AsArray().Select(n => new TrashResult(Int(n!["request"]), Str(n["kind"]), Str(n["key"]), Str(n["state"]), Str(n["message"])))
+                .ToList() ?? []);
+    }
+
+    // Latest events of the server (fogx-events), most recent first
+    public async Task<IReadOnlyList<FogEvent>> GetEventsAsync(CancellationToken ct = default)
+    {
+        var o = await GetStatusFileAsync("events.json", ct);
+        return o?["events"]?.AsArray().Select(n => new FogEvent(Int(n!["id"]), Str(n["kind"]), Str(n["state"]), Str(n["image"]),
+                       Str(n["host"]), Local(Str(n["time"])),
+                       n["minutes"] is JsonValue m && int.TryParse(m.ToString(), out var v) ? v : null, Str(n["source"])))
+                   .OrderByDescending(e => e.Id).ToList() ?? [];
     }
 
     // FOG image partition type: 1 = Everything (fogx), N+2 = "Partition N only"
@@ -334,6 +395,14 @@ public sealed class FogClient : IDisposable
     {
         try { return await SendAsync(HttpMethod.Get, $"task/{id}", null, ct) is { } n ? ToTask(n) : null; }
         catch (FogApiException e) when (e.Status == HttpStatusCode.NotFound) { return null; }
+    }
+
+    // All tasks of the server, finished ones included (most recent first)
+    public async Task<IReadOnlyList<FogTask>> ListTasksAsync(CancellationToken ct = default)
+    {
+        var page = await SendAsync(HttpMethod.Get, "task?start=0&length=1000", null, ct);
+        var arr = page is JsonObject jo ? jo["data"]?.AsArray() : page as JsonArray;
+        return arr?.Select(n => ToTask(n!)).OrderByDescending(t => t.Id).ToList() ?? [];
     }
 
     // All tasks of a host, finished ones included (most recent first)
@@ -576,7 +645,14 @@ public sealed class FogClient : IDisposable
         Int(o["id"]), Str(o["name"]), Str(o["path"]), Str(o["description"]),
         UtcToLocal(Str(o["createdTime"])),
         Long(o["srvsize"]),
-        Int(o["imagePartitionTypeID"]));
+        Int(o["imagePartitionTypeID"])) { Protected = Int(o["protected"]) == 1 };
+
+    // Date in the state files: ISO with time zone (fogx), or UTC time without zone (FOG database)
+    static DateTime? Local(string s, bool utc = false) =>
+        s.Length == 0 ? null
+        : utc ? UtcToLocal(s)
+        : DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? d.LocalDateTime : null;
 
     // FOG stores its dates in UTC, without a time zone: converted to local time
     static DateTime? UtcToLocal(string s) =>

@@ -1,16 +1,23 @@
 <UserControl x:Class="FogBackup.Views.BackupsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Backups of all servers, one column per server (0.11.0) -->
     <DockPanel>
         <DockPanel DockPanel.Dock="Top">
-            <Button DockPanel.Dock="Right" Content="Refresh" Padding="14,5" VerticalAlignment="Bottom" Click="Refresh_Click" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Button x:Name="TrashButton" Padding="14,5" Margin="0,0,8,0" Click="Trash_Click" />
+                <Button x:Name="RefreshButton" Content="Refresh" Padding="14,5" Click="Refresh_Click" />
+            </StackPanel>
             <StackPanel>
                 <TextBlock Text="Backups" FontSize="28" FontWeight="SemiBold" />
-                <TextBlock x:Name="Sub" FontSize="14" Opacity="0.75" Text="Kept on the FOG server" />
+                <TextBlock x:Name="Sub" FontSize="14" Opacity="0.75" TextWrapping="Wrap" Text="Reading the FOG servers…" />
             </StackPanel>
         </DockPanel>
-        <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <WrapPanel x:Name="Filters" DockPanel.Dock="Top" Margin="0,14,0,0" />
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="13" TextWrapping="Wrap"
+                   Text="Click a backup: its details open in a separate window. A backup is deleted one server at a time, and first goes to that server's trash for 30 days." Opacity="0.75" />
+        <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="Rows" />
             </ScrollViewer>
         </Border>

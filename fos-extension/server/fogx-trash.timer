@@ -1,0 +1,11 @@
+# Trash of the backups (Move to trash, Put back, Delete now in FogBackup): every 15 s
+[Unit]
+Description=fogx: trash of FOG backups (30 days)
+
+[Timer]
+OnBootSec=55s
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

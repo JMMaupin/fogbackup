@@ -112,7 +112,7 @@ public partial class RestartingView : UserControl
                 ConfirmBox.Visibility = Visibility.Visible;
                 Note.Text = "Leaving this screen or closing FogBackup cancels the restore. Save your work before restarting.";
                 NowButton.Content = "Restart and restore";
-                NowButton.Background = (Brush)FindResource("FailBrush");
+                NowButton.Background = Ui.Hex("#C42B1C");   // fixed dark red: white text readable in light and dark modes
                 NowButton.Foreground = Brushes.White;
                 return;
             }

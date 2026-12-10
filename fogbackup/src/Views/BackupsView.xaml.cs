@@ -5,94 +5,251 @@ using FogBackup.Services;
 
 namespace FogBackup.Views;
 
+// All backups, all servers together (0.11.0): one row per backup (most recent
+// at the top), one column per server of the settings. Filter All / By PC /
+// This PC. A click opens the details window; "Copy here" requests the copy
+// directly (nothing is overwritten or deleted).
 public partial class BackupsView : UserControl
 {
+    // Filter kept during the session: 0 All, 1 By PC, 2 This PC
+    static int filter = 2;
+    static string? pcFilter;
+
     readonly AppState state;
     readonly Action<string> navigate;
+    IDisposable? watch;
+    string shown = "";
+    bool busy;
 
     public BackupsView(AppState state, Action<string> navigate)
     {
         InitializeComponent();
         this.state = state;
         this.navigate = navigate;
-        state.Changed += Render;
-        Unloaded += (_, _) => state.Changed -= Render;
-        Render();
+        Loaded += (_, _) =>
+        {
+            watch = state.Catalog.Watch();
+            state.Catalog.Changed += Render;
+            state.Catalog.Notice += OnNotice;
+            state.Changed += Render;
+            BackupDetailsWindow.SelectionChanged += Render;
+            Render();
+        };
+        Unloaded += (_, _) =>
+        {
+            watch?.Dispose();
+            state.Catalog.Changed -= Render;
+            state.Catalog.Notice -= OnNotice;
+            state.Changed -= Render;
+            BackupDetailsWindow.SelectionChanged -= Render;
+        };
+    }
+
+    void OnNotice(string text, bool ok)
+    {
+        Status.Text = text;
+        Status.Opacity = 1;
+        Status.Foreground = Ui.Res(this, ok ? "OkBrush" : "FailBrush");
+    }
+
+    List<BackupEntry> Filtered()
+    {
+        var all = state.Catalog.Entries;
+        return filter switch
+        {
+            1 when pcFilter != null => all.Where(e => e.Pc.Equals(pcFilter, StringComparison.OrdinalIgnoreCase)).ToList(),
+            2 => all.Where(e => e.IsThisPc).ToList(),
+            _ => all.ToList(),
+        };
     }
 
     void Render()
     {
-        Rows.Children.Clear();
-        if (state.Backups.Count == 0)
+        var cat = state.Catalog;
+        var servers = cat.Servers;
+        var pcs = cat.Entries.Select(e => e.Pc).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p).ToList();
+        if (filter == 1 && (pcFilter == null || !pcs.Contains(pcFilter, StringComparer.OrdinalIgnoreCase)))
+            pcFilter = pcs.FirstOrDefault(p => cat.Entries.Any(e => e.IsThisPc && e.Pc == p)) ?? pcs.FirstOrDefault();
+        var list = Filtered();
+        var trashCount = servers.Sum(s => s.Trash.Items.Count);
+
+        var key = $"{filter}|{pcFilter}|{BackupDetailsWindow.SelectedName}|{state.Server.DisplayName}|{busy}|{trashCount}|"
+                  + string.Join(";", servers.Select(s => $"{s.Profile.DisplayName}:{s.Online}"))
+                  + string.Join(";", list.Select(e => e.Name + ":" + string.Join(",", e.Cells.Select(c => $"{c.State}{c.Copy?.Percent}{c.Copy?.State}"))));
+        if (key == shown) return;
+        shown = key;
+
+        TrashButton.Content = trashCount > 0 ? $"Trash ({trashCount})" : "Trash";
+        RenderFilters(pcs);
+        if (cat.LoadedAt == DateTime.MinValue)
         {
-            Rows.Children.Add(new TextBlock
-            {
-                Margin = new Thickness(18, 16, 18, 16), FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap,
-                Text = state.HasAccessKey ? "No backup of this PC yet." : "Connect FogBackup to the FOG server to see backups.",
-            });
+            Rows.Children.Clear();
+            Rows.Children.Add(Message("Reading the FOG servers…"));
             return;
         }
-        Sub.Text = $"Kept on {state.Storage} · {state.Backups.Count} backups of this PC";
-        foreach (var b in state.Backups)
-            Rows.Children.Add(Row(b));
+        var online = servers.Count(s => s.Online);
+        Sub.Text = $"{list.Count} backup{(list.Count == 1 ? "" : "s")} · {online} of {servers.Count} server{(servers.Count == 1 ? "" : "s")} reachable"
+                   + (servers.Count > 1 ? $" · new backups go to {state.Server.DisplayName}" : "");
+
+        Rows.Children.Clear();
+        Rows.Children.Add(Header(servers));
+        if (list.Count == 0)
+        {
+            Rows.Children.Add(Message(filter == 2 ? "No backup of this PC yet." : "No backup."));
+            return;
+        }
+        foreach (var e in list)
+            Rows.Children.Add(Row(e, servers));
     }
 
-    FrameworkElement Row(FogImage b)
+    void RenderFilters(IReadOnlyList<string> pcs)
     {
-        var grid = new Grid { Margin = new Thickness(18, 12, 18, 12) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        Add(grid, 0, new TextBlock { Text = b.Created?.ToString("d MMM yyyy HH:mm") ?? "", FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
-        var name = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        name.Inlines.Add(new System.Windows.Documents.Run(b.Name) { FontWeight = FontWeights.SemiBold });
-        var note = NoteOf(b.Description);
-        if (note.Length > 0)
-            name.Inlines.Add(new System.Windows.Documents.Run("\n" + note) { FontSize = 13, Foreground = Brushes.Gray });
-        Add(grid, 1, name);
-        Add(grid, 2, new TextBlock { Text = DiskBar.Gb(b.ServerBytes), FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
-
-        var (kind, bg, fg) = b.Name.EndsWith("-small", StringComparison.OrdinalIgnoreCase)
-            ? ("Smaller disk", "#FFF4CE", "#7A4B00")
-            : Operations.HasData(b) ? ("Windows + boot + data", "#E5F1FB", "#004A91")
-            : Operations.IsSystemImage(b) ? ("Windows + boot", "#E5F1FB", "#004A91") : ("Windows only", "#EDEDED", "#444444");
-        Add(grid, 3, new Border
+        Filters.Children.Clear();
+        Filters.Children.Add(Ui.Segmented(["All", "By PC", "This PC"], filter, i => { filter = i; shown = ""; Render(); }, "Show"));
+        if (filter != 1 || pcs.Count == 0) return;
+        var box = new ComboBox { ItemsSource = pcs, SelectedItem = pcFilter, MinWidth = 200, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        System.Windows.Automation.AutomationProperties.SetName(box, "PC");
+        box.SelectionChanged += (_, _) =>
         {
-            Background = (Brush)new BrushConverter().ConvertFrom(bg)!, CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(8, 1, 8, 1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = kind, FontSize = 12, Foreground = (Brush)new BrushConverter().ConvertFrom(fg)! },
-        });
-        var restore = new Button { Content = "Restore", Padding = new Thickness(14, 4, 14, 4), VerticalAlignment = VerticalAlignment.Center };
-        restore.Click += (_, _) =>
-        {
-            RestoreView.Preselect = b.Id;
-            navigate("restore");
+            pcFilter = box.SelectedItem as string;
+            shown = "";
+            Render();
         };
-        Add(grid, 4, restore);
+        Filters.Children.Add(box);
+    }
 
+    // ------------------------------------------------------------ table
+
+    static Grid Columns(int servers)
+    {
+        var g = new Grid { Margin = new Thickness(16, 0, 16, 0) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
+        for (var i = 0; i < servers; i++)
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+        return g;
+    }
+
+    FrameworkElement Header(IReadOnlyList<ServerData> servers)
+    {
+        var g = Columns(servers.Count);
+        g.Margin = new Thickness(16, 10, 16, 8);
+        Ui.Add(g, 0, Ui.Text("Backup", 13, 0.7, bold: true));
+        Ui.Add(g, 1, Ui.Text("Size", 13, 0.7, bold: true));
+        for (var i = 0; i < servers.Count; i++)
+        {
+            var s = servers[i];
+            var head = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            head.Children.Add(Ui.Text(s.Profile.DisplayName, 13, 0.7, bold: true, wrap: false));
+            if (servers.Count > 1 && s.Profile == state.Server) head.Children.Add(Ui.Chip("target", "#005FB8", "#FFFFFF", 6));
+            if (!s.Online) head.Children.Add(Ui.Chip(s.Short, "#ECECEC", "#5F5F5F", 6));
+            head.ToolTip = s.Online ? ServerProfile.HostOf(s.Profile.Url) : s.Error;
+            Ui.Add(g, 2 + i, head);
+        }
         return new Border
         {
-            BorderBrush = (Brush)FindResource("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = grid,
+            Child = g, BorderBrush = Ui.Res(this, "CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(0, 0, 0, 1),
         };
     }
 
-    static void Add(Grid g, int col, UIElement e)
+    FrameworkElement Row(BackupEntry e, IReadOnlyList<ServerData> servers)
     {
-        Grid.SetColumn(e, col);
-        g.Children.Add(e);
+        var g = Columns(servers.Count);
+        g.Margin = new Thickness(16, 8, 16, 8);
+        var top = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        top.Inlines.Add(new System.Windows.Documents.Run(e.Pc.Length > 0 ? e.Pc : e.Name) { FontWeight = FontWeights.SemiBold, FontSize = 14 });
+        if (e.IsThisPc) top.Inlines.Add(new System.Windows.Documents.Run("  This PC") { FontSize = 12, Foreground = Ui.AccentText(this), FontWeight = FontWeights.SemiBold });
+        var detail = string.Join(" · ", new[] { Ui.When(e.Created), e.Note.Length > 0 ? e.Note : e.Kind }.Where(x => x.Length > 0));
+        top.Inlines.Add(new System.Windows.Documents.Run("\n" + detail) { FontSize = 13, Foreground = Brushes.Gray });
+        var link = Ui.Link(top, () => Open(e), $"Details of {e.Name}");
+        link.ToolTip = e.Name;
+        Ui.Add(g, 0, link);
+        Ui.Add(g, 1, Ui.Text(e.Size > 0 ? Ui.Gb(e.Size) : "", 14, wrap: false));
+        for (var i = 0; i < servers.Count; i++)
+            Ui.Add(g, 2 + i, Cell(e, e.On(servers[i].Profile)!, servers[i]));
+
+        var selected = e.Name.Equals(BackupDetailsWindow.SelectedName, StringComparison.OrdinalIgnoreCase);
+        return new Border
+        {
+            Child = g, BorderBrush = Ui.Res(this, "CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(0, 0, 0, 1),
+            Background = selected ? Ui.SelectedFill : Brushes.Transparent,
+        };
     }
 
-    // The description starts with the user's note, followed by a full stop
-    static string NoteOf(string desc)
+    FrameworkElement Cell(BackupEntry e, ServerCell c, ServerData s)
     {
-        var i = desc.IndexOf(". ", StringComparison.Ordinal);
-        return i > 0 && !desc.StartsWith("Windows", StringComparison.Ordinal) ? desc[..i] : "";
+        var ok = Ui.Res(this, "OkBrush");
+        var blue = Ui.Res(this, "WindowsBrush");
+        var warn = Ui.Res(this, "WarnBrush");
+        switch (c.State)
+        {
+            case Presence.Stored:
+                return Ui.Link(Ui.Icon(Ui.GlyphCheck, "Stored", ok), () => Open(e), $"{e.Name} on {s.Profile.DisplayName}: stored");
+            case Presence.Missing:
+                if (!e.StoredSomewhere) return Ui.Text("—", 13, 0.5);
+                var copy = Ui.Link(Ui.Icon(Ui.GlyphAdd, "Copy here", blue), () => Run(() => state.Catalog.CopyAsync(e, s.Profile)),
+                                   $"Copy {e.Name} to {s.Profile.DisplayName}");
+                copy.IsEnabled = !busy && s.HasCopyService;
+                if (!s.HasCopyService) copy.ToolTip = $"{s.Profile.DisplayName} cannot receive copies: fogx-copy is not installed there";
+                return copy;
+            case Presence.Copying:
+                var box = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+                box.Children.Add(Ui.Text(c.Copy is { State: "running" } st ? (st.Step.StartsWith("Checking", StringComparison.Ordinal) ? $"Checking {st.Percent} %" : $"Copying {st.Percent} %") : "Waiting…", 12));
+                box.Children.Add(new ProgressBar { Height = 4, Maximum = 100, Value = c.Copy?.Percent ?? 0, Margin = new Thickness(0, 4, 0, 0), Foreground = blue });
+                var l = Ui.Link(box, () => Open(e), $"Copy of {e.Name} to {s.Profile.DisplayName}");
+                l.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                l.HorizontalAlignment = HorizontalAlignment.Stretch;
+                return l;
+            case Presence.CopyFailed:
+                return Ui.Link(Ui.Icon(Ui.GlyphWarn, "Copy failed", warn), () => Open(e), $"Copy of {e.Name} to {s.Profile.DisplayName} failed");
+            case Presence.InTrash:
+                return Ui.Link(Ui.Icon(Ui.GlyphTrash, "In trash", Brushes.Gray), () => Open(e), $"{e.Name} in the trash of {s.Profile.DisplayName}");
+            case Presence.MovingToTrash:
+                return Ui.Text("Moving to trash…", 12, 0.7);
+            case Presence.PuttingBack:
+                return Ui.Text("Putting back…", 12, 0.7);
+            default:
+                var off = Ui.Text("—", 13, 0.5);
+                off.ToolTip = $"{s.Profile.DisplayName}: {s.Why}";
+                return off;
+        }
     }
 
-    async void Refresh_Click(object sender, RoutedEventArgs e) => await state.RefreshAsync();
+    TextBlock Message(string text) => new()
+    {
+        Margin = new Thickness(18, 16, 18, 16), FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Text = text,
+    };
+
+    void Open(BackupEntry e)
+    {
+        if (Window.GetWindow(this) is Window w) BackupDetailsWindow.Open(w, state, e.Name);
+    }
+
+    async void Run(Func<Task> act)
+    {
+        if (busy) return;
+        busy = true;
+        Render();
+        try { await act(); }
+        catch (FogApiException ex) { OnNotice(ex.Message, false); }
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ArgumentException or System.Net.Http.HttpRequestException)
+        {
+            OnNotice(ex.Message, false);
+        }
+        finally
+        {
+            busy = false;
+            shown = "";
+            Render();
+        }
+    }
+
+    void Trash_Click(object sender, RoutedEventArgs e) => navigate("trash");
+
+    async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshButton.IsEnabled = false;
+        await state.Catalog.RefreshAsync(full: true);
+        RefreshButton.IsEnabled = true;
+    }
 }

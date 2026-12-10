@@ -119,7 +119,7 @@ static class DemoScreenshots
         // About box (0.9.2), off screen like the main window
         var about = new Views.AboutWindow(w)
         {
-            Left = -4000, Top = -4000, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth + 4000, Top = SystemParameters.VirtualScreenTop, ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
         };
         about.Show();
         await Settle(500);

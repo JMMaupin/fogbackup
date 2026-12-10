@@ -70,6 +70,10 @@ public sealed class AppState : IDisposable
 
     public event Action? Changed;
 
+    // Backups of all servers (0.11.0): Backups, PCs, Activity, Trash
+    Catalog? catalog;
+    public Catalog Catalog => catalog ??= new Catalog(this);
+
     public async Task RefreshAsync()
     {
         // Reads the PC off the UI thread (WMI is slow)
@@ -83,7 +87,11 @@ public sealed class AppState : IDisposable
 
         var token = Demo.On ? Demo.AccessKey : Server.ReadToken();
         HasAccessKey = token != null;
-        Fog?.Dispose();
+        // The previous client may still serve a screen (change of server without
+        // a change of screen, 0.11.0): released a minute later
+        if (Fog is { } previous)
+            _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => previous.Dispose(), TaskScheduler.Default);
+        Fog = null;
         ServerError = null;
         Host = null;
         Backups = [];
@@ -380,5 +388,9 @@ public sealed class AppState : IDisposable
 
     public bool ReadyToBackUp => AllChecks().All(c => c.State != CheckState.Failed);
 
-    public void Dispose() => Fog?.Dispose();
+    public void Dispose()
+    {
+        catalog?.Dispose();
+        Fog?.Dispose();
+    }
 }

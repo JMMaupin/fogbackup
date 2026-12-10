@@ -191,6 +191,41 @@ public static class Demo
                         ["attempts"] = 3, ["firmware"] = "uefi64", ["host"] = "",
                     }),
                 });
+            // Trash (fogx-trash, 0.11.0): a backup set aside 3 days ago
+            if (path == "/fogx-status/trash.json")
+                return Ok(new JsonObject
+                {
+                    ["items"] = new JsonArray(new JsonObject
+                    {
+                        ["key"] = "20261207-093000-test-pc-os-2026-11-02-0910", ["name"] = "test-pc-os-2026-11-02-0910",
+                        ["path"] = "test-pc-os-2026-11-02-0910", ["description"] = "Windows + boot. Before the BIOS update.",
+                        ["created"] = Utc(DateTime.Now.AddDays(-38)), ["partition_type"] = 1, ["group"] = 1,
+                        ["size"] = 24_800_000_000L, ["deleted"] = DateTime.Now.AddDays(-3).ToString("s"),
+                        ["purge_after"] = DateTime.Now.AddDays(27).ToString("s"),
+                    }),
+                    ["recent"] = new JsonArray(new JsonObject
+                    {
+                        ["time"] = DateTime.Now.AddDays(-3).ToString("s"), ["action"] = "trashed",
+                        ["name"] = "test-pc-os-2026-11-02-0910", ["size"] = 24_800_000_000L,
+                    }),
+                    ["results"] = new JsonArray(),
+                });
+            // Recent events (fogx-events)
+            if (path == "/fogx-status/events.json")
+                return Ok(new JsonObject
+                {
+                    ["events"] = new JsonArray(
+                        new JsonObject
+                        {
+                            ["id"] = 2, ["kind"] = "restore", ["state"] = "done", ["image"] = "test-pc-os-2026-12-08-1105-small",
+                            ["host"] = "test-pc", ["time"] = DateTime.Today.AddHours(9.25).ToString("s"), ["minutes"] = 11, ["source"] = "",
+                        },
+                        new JsonObject
+                        {
+                            ["id"] = 1, ["kind"] = "backup", ["state"] = "done", ["image"] = "office-pc-os-2026-12-07-1830",
+                            ["host"] = "office-pc", ["time"] = DateTime.Today.AddDays(-3).AddHours(18.9).ToString("s"), ["minutes"] = 24, ["source"] = "",
+                        }),
+                });
             if (path == "/fogx-status/proxies.json")
                 return Ok(new JsonObject { ["checked"] = DateTime.Now.AddMinutes(-20).ToString("s"), ["proxies"] = new JsonArray() });
             if (parts.Length == 2 && parts[0] == "fogx-status")

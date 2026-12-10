@@ -27,6 +27,9 @@ public partial class MainWindow : Window
         VersionText.Text = $"FogBackup {AppVersion}";
         Operations.AskCancelElsewhere = AskCancelElsewhere;
         state.Changed += UpdateServerStatus;
+        BackupDetailsWindow.RestoreFrom = RestoreFromAsync;
+        // Activity badge: operations in progress on all servers (0.11.0)
+        state.Catalog.Changed += UpdateActivityBadge;
         Loaded += async (_, _) =>
         {
             Navigate("home");
@@ -35,6 +38,7 @@ public partial class MainWindow : Window
             // Newer version on the selected server: installed, then restart (0.9.0)
             if (await UpdateFromServerAsync()) return;
             await state.RefreshAsync();
+            if (SnapshotRequest == null) state.Catalog.Start();
             if (adopted != null && !state.Server.HasToken)
             {
                 MessageBox.Show(this,
@@ -73,13 +77,24 @@ public partial class MainWindow : Window
     // Screen change, from the menu or from a button of a screen
     public void Navigate(string page)
     {
+        // The details window of a backup does not outlive a change of screen
+        BackupDetailsWindow.CloseIfOpen();
+        var inMenu = false;
         foreach (var list in new[] { Nav, NavBottom })
             foreach (ListBoxItem item in list.Items)
-                if ((string)item.Tag == page && !item.IsSelected)
+                if ((string)item.Tag == page)
                 {
-                    item.IsSelected = true;   // triggers Nav_SelectionChanged again
-                    return;
+                    inMenu = true;
+                    if (!item.IsSelected)
+                    {
+                        item.IsSelected = true;   // triggers Nav_SelectionChanged again
+                        return;
+                    }
                 }
+        // Screen without a menu entry (Trash): nothing highlighted in the menu any more
+        if (!inMenu)
+            Nav.SelectedItem = NavBottom.SelectedItem = null;
+        currentPage = page;
         Host.Content = page switch
         {
             "backup" => new BackupView(state, Navigate),
@@ -88,7 +103,8 @@ public partial class MainWindow : Window
             "settings" => new SettingsView(state),
             "restoreother" => new RestoreOtherView(state),
             "pcs" => new PcsView(state, Navigate),
-            "copy" => new CopyView(state),
+            "activity" => new ActivityView(state, Navigate),
+            "trash" => new TrashView(state),
             _ => new HomeView(state, Navigate),
         };
     }
@@ -96,6 +112,8 @@ public partial class MainWindow : Window
     // Screen without a menu entry (countdown before restart)
     public void Show(UIElement view)
     {
+        BackupDetailsWindow.CloseIfOpen();
+        currentPage = null;
         Nav.SelectedItem = null;
         NavBottom.SelectedItem = null;
         Host.Content = view;
@@ -141,12 +159,6 @@ public partial class MainWindow : Window
         var name = state.Server.DisplayName;
         var several = state.Settings.Servers.Count > 1;
         ServerSub.Text = several || !state.Server.HasServer || name == host ? host : $"{name} · {host}";
-
-        // Copy between servers: at least two connected servers (key accepted).
-        // While they are read again ("checking" state), the entry keeps its state
-        if (!state.Servers.Any(s => s.Health == ServerHealth.Checking))
-            CopyNav.Visibility = state.Servers.Count(s => s.Health == ServerHealth.Connected) >= 2
-                ? Visibility.Visible : Visibility.Collapsed;
 
         // Picker: each server with its state (connected, key refused, unreachable)
         PickerLabel.Visibility = ServerPicker.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
@@ -208,19 +220,55 @@ public partial class MainWindow : Window
         _ => (Brush)FindResource("FailBrush"),
     };
 
+    void UpdateActivityBadge()
+    {
+        var n = state.Catalog.InProgressCount;
+        ActivityCount.Text = n.ToString();
+        ActivityBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Screen shown by Navigate (null: screen given to Show, e.g. countdown)
+    string? currentPage;
+    string? CurrentTab => currentPage;
+
     async void ServerPicker_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (updatingPicker || ServerPicker.SelectedItem is not PickerItem item || item.Name == state.Server.DisplayName) return;
+        await SwitchServerAsync(item.Name);
+    }
+
+    // Change of server (0.11.0): the current screen stays, read again for the
+    // new server; only a screen outside the menu goes back to home
+    async Task SwitchServerAsync(string name)
+    {
+        var tab = CurrentTab ?? "home";
         ServerPicker.IsEnabled = false;
         try
         {
-            Navigate("home");
-            await state.SelectServerAsync(item.Name);
-            await UpdateFromServerAsync();
+            await state.SelectServerAsync(name);
+            if (await UpdateFromServerAsync()) return;
+            Navigate(tab);
         }
         finally
         {
             ServerPicker.IsEnabled = true;
+        }
+    }
+
+    // Details window → "Restore…" from a server: that server is selected, then
+    // the restore screen opens on that backup
+    async Task RestoreFromAsync(ServerProfile p, BackupEntry e)
+    {
+        if (p != state.Server) await SwitchServerAsync(p.DisplayName);
+        if (e.IsThisPc)
+        {
+            RestoreView.Preselect = state.Catalog.Find(e.Name)?.On(p)?.Image?.Id;
+            Navigate("restore");
+        }
+        else
+        {
+            RestoreOtherView.PreselectHost = e.Pc.Length > 0 ? e.Pc : null;
+            Navigate("restoreother");
         }
     }
 

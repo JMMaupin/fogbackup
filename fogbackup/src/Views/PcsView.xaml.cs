@@ -6,21 +6,19 @@ using FogBackup.Services;
 
 namespace FogBackup.Views;
 
-// Overview of the PCs known to FOG: for each one, the running operation (live)
-// or the outcome of the last one, and its backups. Replaces reading the lists of
-// FOG's web interface (hosts, images, tasks, all separate).
-// Read-only: no action here, except opening the restore screen.
+// Overview of the PCs known to FOG, all servers together (0.11.0): for each
+// one, the operation in progress (live, with the server running it) or the
+// outcome of the last one, and its backups with a dot per server. A click on
+// a backup opens its details window. Read only, except for opening the
+// restore screen.
 public partial class PcsView : UserControl
 {
-    sealed record PcData(FogHost Host, IReadOnlyList<FogImage> Images, FogTask? Last);
+    // A PC: its name, its host records per server
+    sealed record PcData(string Name, List<(ServerData Server, FogHost Host)> Hosts);
 
     readonly AppState state;
     readonly Action<string> navigate;
-    CancellationTokenSource? polling;
-    List<PcData> pcs = [];
-    List<FogImage> orphans = [];   // backups linked to no PC
-    IReadOnlyList<FogTask> active = [];
-    DateTime loadedAt = DateTime.MinValue;
+    IDisposable? watch;
     string shown = "";    // fingerprint of what is shown: redrawn only when it changes
 
     public PcsView(AppState state, Action<string> navigate)
@@ -30,92 +28,23 @@ public partial class PcsView : UserControl
         this.navigate = navigate;
         Loaded += (_, _) =>
         {
-            polling = new CancellationTokenSource();
-            _ = PollLoopAsync(polling.Token);
+            watch = state.Catalog.Watch();
+            state.Catalog.Changed += Render;
+            BackupDetailsWindow.SelectionChanged += Render;
+            Render();
         };
-        Unloaded += (_, _) => polling?.Cancel();
-    }
-
-    // Running tasks every 4 s (live bars); full list every 30 s, and as soon as
-    // a task ends (its outcome is shown)
-    async Task PollLoopAsync(CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
+        Unloaded += (_, _) =>
         {
-            await PollOnceAsync(force: false);
-            try { await Task.Delay(4000, ct); } catch (TaskCanceledException) { return; }
-        }
-    }
-
-    async Task PollOnceAsync(bool force)
-    {
-        if (state.Fog == null || !state.HasAccessKey)
-        {
-            Sub.Text = "Connect FogBackup to the FOG server first (Settings).";
-            return;
-        }
-        try
-        {
-            var now = await state.Fog.ActiveTasksAsync();
-            var finished = active.Any(a => now.All(n => n.Id != a.Id));
-            active = now;
-            if (force || finished || DateTime.Now - loadedAt > TimeSpan.FromSeconds(30))
-                await LoadAllAsync();
-            ErrorText.Visibility = Visibility.Collapsed;
-            var key = loadedAt.Ticks + "|" + string.Join(";", active.Select(t => $"{t.Id},{t.StateId},{t.Percent:0},{t.DataCopied},{t.TimeRemaining}"));
-            if (force || key != shown)
-            {
-                shown = key;
-                Render();
-            }
-        }
-        catch (Exception e) when (e is FogApiException or System.Net.Http.HttpRequestException or TaskCanceledException)
-        {
-            // server briefly unreachable: keep the display and try again
-            ErrorText.Text = "FOG server not reachable, retrying: " + e.Message;
-            ErrorText.Visibility = Visibility.Visible;
-        }
-    }
-
-    async Task LoadAllAsync()
-    {
-        var fog = state.Fog!;
-        var hosts = await fog.ListHostsAsync();
-        var images = await fog.ListImagesAsync();
-        var tasks = await Task.WhenAll(hosts.Select(h => fog.HostTasksAsync(h.Id)));
-        // A backup belongs to a PC if its name starts with the host's, or if a
-        // task of this PC used it (images made by hand or before the host was
-        // renamed); a "-small" copy follows its original backup
-        var owner = new Dictionary<int, int>();
-        // the name first, for all PCs: a backup of PC A restored on PC B stays
-        // with PC A; the tasks next, for images without a PC name
-        for (var i = 0; i < hosts.Count; i++)
-            foreach (var img in images.Where(img => img.Name.StartsWith(hosts[i].Name + "-", StringComparison.OrdinalIgnoreCase)))
-                owner.TryAdd(img.Id, hosts[i].Id);
-        for (var i = 0; i < hosts.Count; i++)
-            foreach (var t in tasks[i].Where(t => t.ImageId > 0 && images.Any(img => img.Id == t.ImageId)))
-                owner.TryAdd(t.ImageId, hosts[i].Id);
-        foreach (var small in images.Where(Operations.IsReducedCopy).Where(img => !owner.ContainsKey(img.Id)))
-        {
-            var origin = images.FirstOrDefault(img => img.Name.Equals(small.Name[..^"-small".Length], StringComparison.OrdinalIgnoreCase));
-            if (origin != null && owner.TryGetValue(origin.Id, out var hostId))
-                owner[small.Id] = hostId;
-        }
-        pcs = hosts.Select((h, i) => new PcData(
-                h,
-                images.Where(img => owner.TryGetValue(img.Id, out var o) && o == h.Id)
-                      .OrderByDescending(img => img.Created ?? DateTime.MinValue).ToList(),
-                tasks[i].FirstOrDefault(t => !t.IsActive)))
-            .ToList();
-        orphans = images.Where(img => !owner.ContainsKey(img.Id))
-                        .OrderByDescending(img => img.Created ?? DateTime.MinValue).ToList();
-        loadedAt = DateTime.Now;
+            watch?.Dispose();
+            state.Catalog.Changed -= Render;
+            BackupDetailsWindow.SelectionChanged -= Render;
+        };
     }
 
     async void Refresh_Click(object sender, RoutedEventArgs e)
     {
         RefreshButton.IsEnabled = false;
-        await PollOnceAsync(force: true);
+        await state.Catalog.RefreshAsync(full: true);
         RefreshButton.IsEnabled = true;
     }
 
@@ -123,14 +52,45 @@ public partial class PcsView : UserControl
 
     void Render()
     {
-        var totalImages = pcs.Sum(p => p.Images.Count) + orphans.Count;
-        var totalBytes = pcs.Sum(p => p.Images.Sum(i => i.ServerBytes)) + orphans.Sum(i => i.ServerBytes);
-        Sub.Text = $"{pcs.Count} PCs known to FOG · {totalImages} backups · {DiskBar.Gb(totalBytes)} on {state.Storage} · live";
+        var cat = state.Catalog;
+        var online = cat.Servers.Where(s => s.Online).ToList();
+        var pcs = online.SelectMany(s => s.Hosts.Select(h => (Server: s, Host: h)))
+            .GroupBy(x => x.Host.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new PcData(g.First().Host.Name, g.ToList())).ToList();
+        // Visible backups: everything except what is only left in a trash
+        var entries = cat.Entries.Where(e => e.Cells.Any(c => c.State is not (Presence.Missing or Presence.InTrash or Presence.Offline))).ToList();
+        var orphans = entries.Where(e => e.Pc.Length == 0 || !pcs.Any(p => p.Name.Equals(e.Pc, StringComparison.OrdinalIgnoreCase))).ToList();
+
+        var key = $"{cat.LoadedAt == DateTime.MinValue}|{BackupDetailsWindow.SelectedName}|"
+                  + string.Join(";", cat.Servers.Select(s => $"{s.Profile.DisplayName},{s.Online},{s.Error}"))
+                  + string.Join(";", pcs.SelectMany(p => p.Hosts.Select(h => $"{h.Server.Profile.DisplayName}:{h.Host}")))
+                  + string.Join(";", entries.Select(e => e.Name + e.Pc + string.Join(",", e.Cells.Select(c => $"{c.State}{c.Copy?.Percent}"))))
+                  + string.Join(";", online.SelectMany(s => s.Active.Select(t => $"{t.Id},{t.StateId},{t.Percent:0},{t.DataCopied},{t.TimeRemaining}")))
+                  + string.Join(";", online.Select(s => s.Tasks.FirstOrDefault()?.Id));
+        if (key == shown) return;
+        shown = key;
+
+        var offline = cat.Servers.Where(s => !s.Online).ToList();
+        ErrorText.Text = string.Join(" ", offline.Select(s => s.Error == ServerData.NoKey ? $"{s.Profile.DisplayName} can't be read: this PC has no access key for it (Settings)."
+                : $"{s.Profile.DisplayName} is not reachable ({s.Error}): its PCs and backups are missing here."));
+        ErrorText.Visibility = offline.Count > 0 && cat.LoadedAt != DateTime.MinValue ? Visibility.Visible : Visibility.Collapsed;
+        if (cat.LoadedAt == DateTime.MinValue)
+        {
+            Sub.Text = "Reading the FOG servers…";
+            return;
+        }
+        var stored = entries.Where(e => e.StoredSomewhere).ToList();
+        Sub.Text = $"{pcs.Count} PCs known to FOG · {stored.Count} backups · {DiskBar.Gb(stored.Sum(e => e.Size))}"
+                   + (online.Count > 1 ? $" · {online.Count} servers" : "") + " · live";
+
         Cards.Children.Clear();
-        // PCs with a running operation first, then from the most recently active to the oldest
-        foreach (var pc in pcs.OrderByDescending(p => active.Any(t => t.HostId == p.Host.Id))
-                              .ThenByDescending(p => LastActivity(p)))
-            Cards.Children.Add(Card(pc, active.Where(t => t.HostId == pc.Host.Id).MaxBy(t => t.Id)));
+        // PCs with an operation in progress first, then from most to least recently active
+        var items = pcs.Select(p => (Pc: p, Running: Running(p), Last: LastTask(p),
+                                     Backups: entries.Where(e => e.Pc.Equals(p.Name, StringComparison.OrdinalIgnoreCase)).ToList()))
+                       .OrderByDescending(x => x.Running != null)
+                       .ThenByDescending(x => new[] { x.Last?.Task.Changed ?? DateTime.MinValue, x.Backups.FirstOrDefault()?.Created ?? DateTime.MinValue }.Max());
+        foreach (var x in items)
+            Cards.Children.Add(Card(x.Pc, x.Running, x.Last, x.Backups));
         if (orphans.Count > 0)
         {
             var panel = new StackPanel();
@@ -145,53 +105,72 @@ public partial class PcsView : UserControl
         }
     }
 
-    static DateTime LastActivity(PcData p) =>
-        new[] { p.Last?.Changed ?? DateTime.MinValue, p.Images.FirstOrDefault()?.Created ?? DateTime.MinValue }.Max();
+    // Task in progress of this PC, on any server
+    static (ServerData Server, FogTask Task)? Running(PcData p) =>
+        p.Hosts.SelectMany(h => h.Server.Active.Where(t => t.HostId == h.Host.Id).Select(t => (h.Server, Task: t)))
+               .OrderByDescending(x => x.Task.Id).Cast<(ServerData, FogTask)?>().FirstOrDefault();
 
-    FrameworkElement Card(PcData pc, FogTask? running)
+    // Last finished task of this PC, all servers together
+    static (ServerData Server, FogTask Task)? LastTask(PcData p) =>
+        p.Hosts.SelectMany(h => h.Server.Tasks.Where(t => t.HostId == h.Host.Id && !t.IsActive).Take(1).Select(t => (h.Server, Task: t)))
+               .OrderByDescending(x => x.Task.Changed ?? DateTime.MinValue).Cast<(ServerData, FogTask)?>().FirstOrDefault();
+
+    bool Several => state.Catalog.Servers.Count > 1;
+
+    FrameworkElement Card(PcData pc, (ServerData Server, FogTask Task)? running, (ServerData Server, FogTask Task)? last, List<BackupEntry> backups)
     {
-        var h = pc.Host;
-        var isThisPc = h.Id == state.Host?.Id;
+        // Marks of the host: those of the selected server if it knows it, otherwise of the first one
+        var h = (pc.Hosts.FirstOrDefault(x => x.Server.Profile == state.Server).Host) ?? pc.Hosts[0].Host;
+        var isThisPc = pc.Name.Equals(state.Host?.Name, StringComparison.OrdinalIgnoreCase)
+                       || state.Pc is { } me && pc.Name.Equals(Operations.FogHostName(me.ComputerName), StringComparison.OrdinalIgnoreCase);
         var panel = new StackPanel();
 
-        // Title: name, tags, state on the right
+        // Title: name, marks, state on the right
         var title = new DockPanel();
-        var (stateText, stateBrush) = running != null ? RunningLabel(running) : OutcomeLabel(pc.Last);
-        title.Children.Add(Docked(Pill(stateText, stateBrush), Dock.Right));
+        var (stateText, stateBrush) = running is { } r ? RunningLabel(r.Task) : OutcomeLabel(last?.Task);
+        if (Several && (running ?? last) is { } on) stateText += $" · {on.Server.Profile.DisplayName}";
+        title.Children.Add(Ui.Docked(Pill(stateText, stateBrush), Dock.Right));
         var name = new WrapPanel();
-        name.Children.Add(new TextBlock { Text = h.Name, FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        if (isThisPc) name.Children.Add(Chip("This PC", "#E5F1FB", "#004A91"));
-        if (h.TrustsFog) name.Children.Add(Chip("Secure Boot: trusts FOG", "#DFF6DD", "#0E5E0E"));
+        name.Children.Add(new TextBlock { Text = pc.Name, FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        if (isThisPc) name.Children.Add(Ui.Chip("This PC", "#E5F1FB", "#004A91"));
+        if (h.TrustsFog) name.Children.Add(Ui.Chip("Secure Boot: trusts FOG", "#DFF6DD", "#0E5E0E"));
         else if (h.SbEnrollVia.StartsWith("mok-pending", StringComparison.Ordinal))
-            name.Children.Add(Chip("Secure Boot: enrollment to confirm", "#FFF4CE", "#7A4B00"));
+            name.Children.Add(Ui.Chip("Secure Boot: enrollment to confirm", "#FFF4CE", "#7A4B00"));
         if (HostArgs.Get(h.KernelArgs, HostArgs.Pxe) is { Length: > 0 } profile)
-            name.Children.Add(Chip("Network start: " + profile, "#EDEDED", "#444444"));
+            name.Children.Add(Ui.Chip("Network start: " + profile, "#EDEDED", "#444444"));
+        if (Several)
+            name.Children.Add(Ui.Chip("Known to " + string.Join(", ", pc.Hosts.Select(x => x.Server.Profile.DisplayName)), "#F3F3F3", "#5F5F5F"));
         title.Children.Add(name);
         panel.Children.Add(title);
 
-        // Running operation: live bar
-        if (running != null)
-            panel.Children.Add(Progress(running));
+        // Operation in progress: live bar
+        if (running is { } run)
+            panel.Children.Add(Progress(run.Task));
 
         // Last finished operation
-        if (pc.Last is { } last)
-            panel.Children.Add(Line("Last operation: ", LastText(last, pc)));
+        if (last is { } l)
+            panel.Children.Add(Line("Last operation: ", LastText(l.Server, l.Task)));
 
-        // Backups: the most recent ones, with their type and size
-        panel.Children.Add(BackupsLine(pc.Images));
+        // Backups: the most recent ones, with their type, size and servers
+        panel.Children.Add(BackupsLine(backups));
 
-        // Action: open the restore for this PC
+        // Action: open the restore of this PC (from the selected server)
+        var here = backups.Any(e => e.On(state.Server)?.State == Presence.Stored);
         var restore = new Button
         {
             Content = isThisPc ? "Restore this PC…" : "Restore this PC from another…",
             Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 12, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
-            IsEnabled = running == null && pc.Images.Count > 0,
+            IsEnabled = running == null && here,
         };
+        if (!here && backups.Count > 0)
+            ToolTipService.SetShowOnDisabled(restore, true);
+        if (!here && backups.Count > 0)
+            restore.ToolTip = $"No backup of this PC on {state.Server.DisplayName}: choose another server, or copy one here first.";
         restore.Click += (_, _) =>
         {
             if (isThisPc) { navigate("restore"); return; }
-            RestoreOtherView.PreselectHost = h.Name;
+            RestoreOtherView.PreselectHost = pc.Name;
             navigate("restoreother");
         };
         panel.Children.Add(restore);
@@ -204,7 +183,7 @@ public partial class PcsView : UserControl
         };
     }
 
-    // ------------------------------------------------------------ pieces
+    // ------------------------------------------------------------ parts
 
     static string Kind(FogTask t) => t.TypeId switch
     {
@@ -237,7 +216,7 @@ public partial class PcsView : UserControl
         var started = t.StateId == FogTask.InProgress && (t.Percent > 0 || t.DataCopied.Length > 0);
         var top = new DockPanel();
         if (started)
-            top.Children.Add(Docked(new TextBlock { Text = $"{t.Percent:0} %", FontWeight = FontWeights.SemiBold }, Dock.Right));
+            top.Children.Add(Ui.Docked(new TextBlock { Text = $"{t.Percent:0} %", FontWeight = FontWeights.SemiBold }, Dock.Right));
         var left = TimeSpan.TryParse(t.TimeRemaining, out var r) && r > TimeSpan.Zero
             ? r.TotalMinutes < 1 ? " · less than a minute left" : $" · about {Math.Ceiling(r.TotalMinutes):0} min left"
             : "";
@@ -263,9 +242,9 @@ public partial class PcsView : UserControl
         return box;
     }
 
-    static string LastText(FogTask t, PcData pc)
+    string LastText(ServerData s, FogTask t)
     {
-        var image = pc.Images.FirstOrDefault(i => i.Id == t.ImageId)?.Name;
+        var image = s.Images.FirstOrDefault(i => i.Id == t.ImageId)?.Name;
         var what = Kind(t).ToLowerInvariant() + (image != null ? $" of {image}" : "");
         var outcome = t.StateId switch
         {
@@ -277,7 +256,7 @@ public partial class PcsView : UserControl
         var when = t.Changed is DateTime c ? $" {When(c)}" : "";
         var took = t.StateId == FogTask.Complete && t.CheckInTime is DateTime a && t.Changed is DateTime b && b > a
             ? $" ({Math.Max(1, (int)Math.Round((b - a).TotalMinutes))} min)" : "";
-        return $"{what}, {outcome}{when}{took}";
+        return $"{what}, {outcome}{when}{took}" + (Several ? $" on {s.Profile.DisplayName}" : "");
     }
 
     static string When(DateTime d) =>
@@ -285,38 +264,46 @@ public partial class PcsView : UserControl
         : d.Date == DateTime.Today.AddDays(-1) ? $"yesterday {d:HH:mm}"
         : $"{d:d MMM yyyy, HH:mm}";
 
-    // Type of a backup according to its name (FogBackup); "Everything" otherwise
-    static string ImageKind(FogImage i) =>
-        Operations.IsReducedCopy(i) ? "smaller disk"
-        : Operations.HasData(i) ? "Windows + boot + data"
-        : i.Name.Contains("-win-", StringComparison.OrdinalIgnoreCase) ? "Windows only"
-        : Operations.IsSystemImage(i) ? "Windows + boot" : "other";
-
-    FrameworkElement BackupsLine(IReadOnlyList<FogImage> images, bool all = false)
+    // Backups of a PC: one chip per backup, with a dot per server; a click
+    // opens the details window
+    FrameworkElement BackupsLine(IReadOnlyList<BackupEntry> backups, bool all = false)
     {
-        var shown = all ? images.Count : 5;
+        var count = all ? backups.Count : 5;
         var box = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         box.Children.Add(new TextBlock
         {
             FontSize = 13, FontWeight = FontWeights.SemiBold,
-            Text = images.Count == 0 ? $"No backup on {state.Storage}"
-                 : $"Backups ({images.Count}, {DiskBar.Gb(images.Sum(i => i.ServerBytes))})",
+            Text = backups.Count == 0 ? "No backup on any server"
+                 : $"Backups ({backups.Count}, {DiskBar.Gb(backups.Sum(e => e.Size))})",
         });
         var wrap = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        foreach (var i in images.Take(shown))
+        foreach (var e in backups.Take(count))
         {
-            var tb = new TextBlock { FontSize = 12 };
-            tb.Inlines.Add(new Run(i.Created is DateTime c ? $"{c:d MMM HH:mm}" : i.Name) { FontWeight = FontWeights.SemiBold });
-            tb.Inlines.Add(new Run($" · {(all ? i.Name : ImageKind(i))} · {DiskBar.Gb(i.ServerBytes)}"));
-            wrap.Children.Add(new Border
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var tb = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            tb.Inlines.Add(new Run(e.Created is DateTime c ? $"{c:d MMM HH:mm}" : e.Name) { FontWeight = FontWeights.SemiBold });
+            tb.Inlines.Add(new Run($" · {(all ? e.Name : e.Kind)} · {DiskBar.Gb(e.Size)}"));
+            row.Children.Add(tb);
+            if (Several)
+                foreach (var cell in e.Cells)
+                    row.Children.Add(Ui.ServerPill(cell));
+            var selected = e.Name.Equals(BackupDetailsWindow.SelectedName, StringComparison.OrdinalIgnoreCase);
+            var chip = new Border
             {
-                Child = tb, ToolTip = i.Name,
-                BorderBrush = (Brush)FindResource("ControlStrokeColorDefaultBrush"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 6),
-            });
+                Child = row,
+                BorderBrush = selected ? Ui.AccentText(this) : (Brush)FindResource("ControlStrokeColorDefaultBrush"),
+                BorderThickness = new Thickness(selected ? 2 : 1),
+                Background = selected ? Ui.SelectedFill : Brushes.Transparent,
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 3, 8, 3),
+            };
+            var name = e.Name;
+            var link = Ui.Link(chip, () => { if (Window.GetWindow(this) is Window w) BackupDetailsWindow.Open(w, state, name); }, name);
+            link.ToolTip = name + " · click for details";
+            link.Margin = new Thickness(0, 0, 6, 6);
+            wrap.Children.Add(link);
         }
-        if (images.Count > shown)
-            wrap.Children.Add(new TextBlock { Text = $"+ {images.Count - shown} older", FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+        if (backups.Count > count)
+            wrap.Children.Add(new TextBlock { Text = $"+ {backups.Count - count} older (see Backups)", FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
         box.Children.Add(wrap);
         return box;
     }
@@ -329,23 +316,10 @@ public partial class PcsView : UserControl
         return tb;
     }
 
-    static Border Chip(string text, string bg, string fg) => new()
-    {
-        Background = (Brush)new BrushConverter().ConvertFrom(bg)!, CornerRadius = new CornerRadius(9),
-        Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 12, Foreground = (Brush)new BrushConverter().ConvertFrom(fg)! },
-    };
-
     static Border Pill(string text, Brush color) => new()
     {
         BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
         Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0),
         Child = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = color },
     };
-
-    static T Docked<T>(T e, Dock side) where T : UIElement
-    {
-        DockPanel.SetDock(e, side);
-        return e;
-    }
 }

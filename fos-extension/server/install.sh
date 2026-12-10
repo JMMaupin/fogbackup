@@ -14,6 +14,7 @@
 #   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, /etc/cron.d/fogx-clear-wipe
 #   /usr/local/sbin/fogx-proxy-check      fogx-proxy-check.py, fogx-proxy-check.timer (1 h)
 #   /usr/local/sbin/fogx-copy             fogx-copy.py, fogx-copy.timer (15 s)
+#   /usr/local/sbin/fogx-trash            fogx-trash.py, fogx-trash.timer (15 s)
 #   /usr/local/bin/fogx-fingerprint       fogx-fingerprint.sh (any user)
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
@@ -205,6 +206,7 @@ install_file "$HERE/fogx-events.py" "$SBIN/fogx-events" 755
 install_file "$HERE/fogx-clear-wipe.sh" "$SBIN/fogx-clear-wipe" 755
 install_file "$HERE/fogx-proxy-check.py" "$SBIN/fogx-proxy-check" 755
 install_file "$HERE/fogx-copy.py" "$SBIN/fogx-copy" 755
+install_file "$HERE/fogx-trash.py" "$SBIN/fogx-trash" 755
 install_file "$HERE/fogx-fingerprint.sh" /usr/local/bin/fogx-fingerprint 755
 
 # ---------------------------------------------------------------- web status
@@ -270,13 +272,15 @@ fi
 say "Timers: $UNIT_DIR"
 units_changed=0
 for u in fogx-pxe-sync.service fogx-pxe-sync.timer fogx-events.service fogx-events.timer \
-         fogx-proxy-check.service fogx-proxy-check.timer fogx-copy.service fogx-copy.timer; do
+         fogx-proxy-check.service fogx-proxy-check.timer fogx-copy.service fogx-copy.timer \
+         fogx-trash.service fogx-trash.timer; do
     install_file "$HERE/$u" "$UNIT_DIR/$u" 644
     [[ $FILE_CHANGED -eq 1 ]] && units_changed=1
 done
 [[ $units_changed -eq 1 ]] && systemctl daemon-reload
-systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer fogx-proxy-check.timer fogx-copy.timer
-info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer, fogx-copy.timer"
+systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer fogx-proxy-check.timer fogx-copy.timer \
+    fogx-trash.timer
+info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer, fogx-copy.timer, fogx-trash.timer"
 # List of answered PCs written at once (the filter may have just changed)
 if "$SBIN/fogx-pxe-sync"; then
     info "synced     $CONF_DIR/pxe-hosts"

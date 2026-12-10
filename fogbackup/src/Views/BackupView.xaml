@@ -34,7 +34,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock FontWeight="SemiBold" Text="Include system partitions" />
                                     <Border BorderBrush="#9FD89F" BorderThickness="1" CornerRadius="9" Padding="7,0" Margin="8,0,0,0">
-                                        <TextBlock Text="Recommended" FontSize="12" Foreground="#0F7B0F" />
+                                        <TextBlock Text="Recommended" FontSize="12" Foreground="{StaticResource OkBrush}" />
                                     </Border>
                                 </StackPanel>
                                 <TextBlock x:Name="SysSub" FontSize="13" Opacity="0.75" TextWrapping="Wrap" />
