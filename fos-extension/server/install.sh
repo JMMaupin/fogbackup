@@ -17,6 +17,8 @@
 #   /usr/local/sbin/fogx-trash            fogx-trash.py, fogx-trash.timer (15 s)
 #   /usr/local/bin/fogx-fingerprint       fogx-fingerprint.sh (any user)
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
+#   /etc/apache2/conf-available/fogx-access-log.conf  access log without the /fogx-status/ reads
+#   FOG services FogBackup does not use   stopped and disabled (see UNUSED_FOG_SERVICES)
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
 #   /etc/fogx/pxe-hosts                   created empty, then kept by fogx-pxe-sync
 #   /var/www/html/fogx-status/            state files read by FogBackup
@@ -42,6 +44,13 @@ SBIN=/usr/local/sbin
 UNIT_DIR=/etc/systemd/system
 DNSMASQ_CONF=/etc/dnsmasq.d/fog-proxy.conf
 OLD_CRON_FILE=/etc/cron.d/fogx-clear-wipe   # before 2026-12-12: replaced by fogx-clear-wipe.timer
+# FOG services that FogBackup never uses (multicast, scheduled tasks, plugins,
+# host pings, replication to other storage nodes, snapins, FOG client releases,
+# image retention). Each one loops all day and writes its log at every loop:
+# an idle server would keep its disks busy. FOGImageSize and FOGFileDeleter
+# stay. FOG's installer enables them again: run install.sh after updating FOG.
+UNUSED_FOG_SERVICES=(FOGMulticastManager FOGScheduler FOGPluginRunner FOGPingHosts FOGSnapinReplicator
+                     FOGSnapinHash FOGImageReplicator FOGAgentReleaseSync FOGRetentionRunner)
 
 say()  { echo "==> $*"; }
 info() { echo "    $*"; }
@@ -292,6 +301,34 @@ if "$SBIN/fogx-pxe-sync"; then
     info "synced     $CONF_DIR/pxe-hosts"
 else
     warn "fogx-pxe-sync failed; its timer tries again every 10 s"
+fi
+
+# ---------------------------------------------------------------- idle server: no disk writes
+say "Quiet when idle: unused FOG services, access log of /fogx-status/"
+for s in "${UNUSED_FOG_SERVICES[@]}"; do
+    if systemctl is-enabled -q "$s.service" 2>/dev/null || systemctl is-active -q "$s.service" 2>/dev/null; then
+        systemctl disable -q --now "$s.service"
+        info "disabled   $s (not used by FogBackup)"
+    fi
+done
+if [[ -d /etc/apache2/conf-available ]]; then
+    install_file "$HERE/fogx-access-log.conf" /etc/apache2/conf-available/fogx-access-log.conf 644
+    apache_changed=$FILE_CHANGED
+    if [[ -e /etc/apache2/conf-enabled/other-vhosts-access-log.conf ]]; then
+        a2disconf -q other-vhosts-access-log
+        apache_changed=1
+    fi
+    if [[ ! -e /etc/apache2/conf-enabled/fogx-access-log.conf ]]; then
+        a2enconf -q fogx-access-log
+        apache_changed=1
+    fi
+    if [[ $apache_changed -eq 1 ]]; then
+        apache2ctl configtest >/dev/null 2>&1 || die "Apache configuration test failed after enabling fogx-access-log.conf (apache2ctl configtest)"
+        systemctl reload apache2
+        info "reloaded   apache2 (fogx-access-log.conf)"
+    fi
+else
+    warn "/etc/apache2/conf-available not found: access log of /fogx-status/ left as it is"
 fi
 
 # ---------------------------------------------------------------- other servers

@@ -53,6 +53,11 @@ sudo ./fos-extension/server/install.sh ./site.conf
 - installs the scripts in `/usr/local/sbin`, the systemd units, the state
   folder `fogx-status` under the web root (and removes the cron file of
   installations made before 2026-12-12);
+- stops and disables the FOG services FogBackup never uses, and leaves the
+  reads of `/fogx-status/` out of Apache's access log
+  (`fogx-access-log.conf`): idle, the server writes nothing to disk. FOG's
+  installer enables these services again: run `install.sh` after updating
+  FOG;
 - renders `fog-proxy.conf.in` into `/etc/dnsmasq.d/fog-proxy.conf` (the
   interface is the one that carries `FOG_SERVER_IP`), checks it with
   `dnsmasq --test`, and restarts dnsmasq when it changed; it warns if FOG's

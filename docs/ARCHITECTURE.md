@@ -95,6 +95,8 @@ For FOG itself (installation, menus, storage nodes, users), refer to:
 | DHCP | fogx adds its **own** proxy DHCP (dnsmasq). FOG's installer is told not to run a DHCP service | removing `/etc/dnsmasq.d/fog-proxy.conf` |
 | `/tftpboot/old-1.5.9/snponly.efi` | one extra boot file (FOG 1.5.9's iPXE) for picky firmware | deleting it |
 | `/var/www/html/fogx-status/`, `/fogbackup/` | two extra web folders: state files and FogBackup downloads | deleting them |
+| FOG's **services** | `install.sh` stops and disables the ones FogBackup never uses (multicast, scheduler, plugins, host pings, replicators, snapins, FOG client releases, retention): each loops all day and writes its log at every loop. FOGImageSize and FOGFileDeleter stay. FOG's installer enables them again: run `install.sh` after updating FOG | `systemctl enable --now <service>` |
+| Apache's access log | the reads of `/fogx-status/` are not logged (`fogx-access-log.conf` replaces Debian's `other-vhosts-access-log.conf`) | `a2disconf fogx-access-log; a2enconf other-vhosts-access-log` |
 
 If fogx is missing or fails to load, FOS falls back to its own behaviour: a
 full "Everything" capture. It is slow, but nothing is lost.
@@ -144,8 +146,10 @@ any time: it only changes what differs.
 **Idle, fogx writes nothing to disk.** The timers below only read FOG's
 database and the status files. A status file is written again only when its
 content changes, a log line only records an event, and the timer runs are not
-logged in the system journal (`LogLevelMax=notice` in their units). Without
-this, a FOG server in a VM kept its host's disks busy around the clock.
+logged in the system journal (`LogLevelMax=notice` in their units). FOG's
+unused services are stopped and the reads of `/fogx-status/` are left out of
+Apache's access log (see the table of touch points). Without this, a FOG
+server in a VM kept its host's disks busy around the clock.
 
 | Component | Runs | Purpose |
 | --- | --- | --- |
