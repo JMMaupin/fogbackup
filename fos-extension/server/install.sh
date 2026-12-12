@@ -19,9 +19,11 @@
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
 #   /etc/apache2/conf-available/fogx-access-log.conf  access log without the /fogx-status/ reads
 #   FOG services FogBackup does not use   stopped and disabled (see UNUSED_FOG_SERVICES)
+#   timesyncd, phpsessionclean, cron.d/php  quiet when idle (drop-ins, diversion)
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
 #   /etc/fogx/pxe-hosts                   created empty, then kept by fogx-pxe-sync
-#   /var/www/html/fogx-status/            state files read by FogBackup
+#   /var/www/html/fogx-status/            state files read by FogBackup (proxies.json:
+#                                         symlink to /run/fogx-status/, in RAM)
 #   $IMAGES_DIR/dev/postinitscripts/      fog.postinit and fogx.sh, loaded by FOS
 #
 # With STORAGE=nfs, the NAS share (NFS_EXPORT) is mounted on IMAGES_DIR for the
@@ -329,6 +331,38 @@ if [[ -d /etc/apache2/conf-available ]]; then
     fi
 else
     warn "/etc/apache2/conf-available not found: access log of /fogx-status/ left as it is"
+fi
+# systemd-timesyncd saves the clock to disk every 60 s by default. The server
+# has a hardware clock: saving it at each NTP sync and at shutdown is enough.
+systemctl_reload=0
+if [[ -d /etc/systemd/timesyncd.conf.d || -e /lib/systemd/systemd-timesyncd || -e /usr/lib/systemd/systemd-timesyncd ]]; then
+    install -d -m 755 /etc/systemd/timesyncd.conf.d
+    printf '# fogx: no clock save every minute (default 60 s), the server has a hardware clock\n[Time]\nSaveIntervalSec=infinity\n' >"$TMP_DIR/timesyncd.conf"
+    install_file "$TMP_DIR/timesyncd.conf" /etc/systemd/timesyncd.conf.d/fogx.conf 644
+    if [[ $FILE_CHANGED -eq 1 ]] && systemctl is-active -q systemd-timesyncd; then
+        systemctl restart systemd-timesyncd
+        info "restarted  systemd-timesyncd"
+    fi
+fi
+# PHP session cleanup (Debian, every 30 min) stays: it expires the sessions of
+# FOG's web UI. Without its journal lines and its stamp file, which only serves
+# runs missed while the server was off.
+if [[ -e /lib/systemd/system/phpsessionclean.timer || -e /usr/lib/systemd/system/phpsessionclean.timer ]]; then
+    install -d -m 755 /etc/systemd/system/phpsessionclean.timer.d /etc/systemd/system/phpsessionclean.service.d
+    printf '# fogx: no stamp file rewritten every 30 min\n[Timer]\nPersistent=false\n' >"$TMP_DIR/psc-timer.conf"
+    install_file "$TMP_DIR/psc-timer.conf" /etc/systemd/system/phpsessionclean.timer.d/fogx.conf 644
+    [[ $FILE_CHANGED -eq 1 ]] && systemctl_reload=1
+    printf '# fogx: runs every 30 min, log failures only\n[Service]\nLogLevelMax=notice\n' >"$TMP_DIR/psc-service.conf"
+    install_file "$TMP_DIR/psc-service.conf" /etc/systemd/system/phpsessionclean.service.d/fogx.conf 644
+    [[ $FILE_CHANGED -eq 1 ]] && systemctl_reload=1
+fi
+[[ $systemctl_reload -eq 1 ]] && systemctl daemon-reload
+# Debian's /etc/cron.d/php does nothing under systemd (the timer above does the
+# work) but cron logs its session every 30 min. Diverted: cron ignores file
+# names with a dot, and package updates write to the diverted name.
+if [[ -e /etc/cron.d/php ]] && ! dpkg-divert --list /etc/cron.d/php | grep -q .; then
+    dpkg-divert --local --quiet --rename --divert /etc/cron.d/php.fogx-off --add /etc/cron.d/php
+    info "diverted   /etc/cron.d/php -> /etc/cron.d/php.fogx-off (no-op under systemd)"
 fi
 
 # ---------------------------------------------------------------- other servers

@@ -14,7 +14,9 @@ made-up network card, then lists the replies received within 3 seconds:
 The card is 02:66:6f:67:78:78 ("fogx", locally administered: no real PC has
 it); fogx-pxe-sync never reports it as an unknown PC.
 
-Result in /var/www/html/fogx-status/proxies.json, summary on stdout. Run every
+Result in /run/fogx-status/proxies.json (RAM: redone every hour, it must not
+wake the disk), published through the symlink
+/var/www/html/fogx-status/proxies.json; summary on stdout. Run every
 hour (fogx-proxy-check.timer) and by install.sh. Needs root (UDP port 68).
 """
 
@@ -29,7 +31,8 @@ import sys
 import time
 
 PROXY_CONF = "/etc/dnsmasq.d/fog-proxy.conf"
-STATUS = "/var/www/html/fogx-status/proxies.json"
+STATUS = "/run/fogx-status/proxies.json"            # RAM (tmpfs)
+PUBLISHED = "/var/www/html/fogx-status/proxies.json"  # symlink to STATUS
 PROBE_MAC = bytes.fromhex("02666f677878")
 WAIT_SECONDS = 3.0
 MAGIC = b"\x63\x82\x53\x63"
@@ -136,6 +139,17 @@ def check():
     return iface, list(proxies.values()), list(dhcp.values())
 
 
+def publish_link():
+    """Point the published path at the file in RAM, once (on the first run
+    it replaces the former file on disk)."""
+    if os.path.islink(PUBLISHED) and os.readlink(PUBLISHED) == STATUS:
+        return
+    os.makedirs(os.path.dirname(PUBLISHED), exist_ok=True)
+    tmp = f"{PUBLISHED}.tmp.{os.getpid()}"
+    os.symlink(STATUS, tmp)
+    os.replace(tmp, PUBLISHED)
+
+
 def main():
     result = {
         "checked": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -153,6 +167,7 @@ def main():
         f.write("\n")
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATUS)
+    publish_link()
 
     if result["error"]:
         print(f"fogx-proxy-check: {result['error']}", file=sys.stderr)

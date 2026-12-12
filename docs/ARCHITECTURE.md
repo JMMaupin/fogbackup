@@ -148,8 +148,14 @@ database and the status files. A status file is written again only when its
 content changes, a log line only records an event, and the timer runs are not
 logged in the system journal (`LogLevelMax=notice` in their units). FOG's
 unused services are stopped and the reads of `/fogx-status/` are left out of
-Apache's access log (see the table of touch points). Without this, a FOG
-server in a VM kept its host's disks busy around the clock.
+Apache's access log (see the table of touch points). The hourly
+`proxies.json` is written in RAM (`/run/fogx-status/`, published through a
+symlink). Three Debian defaults are made quiet as well: `systemd-timesyncd`
+no longer saves the clock every minute (`SaveIntervalSec=infinity`), PHP's
+session cleanup (every 30 min) keeps running without journal lines or stamp
+file, and `/etc/cron.d/php`, a no-op under systemd that cron logged every
+30 min, is diverted. Without this, a FOG server in a VM kept its host's disks
+busy around the clock.
 
 | Component | Runs | Purpose |
 | --- | --- | --- |
@@ -159,7 +165,7 @@ server in a VM kept its host's disks busy around the clock.
 | `fogx-events` | every 15 s (systemd timer) | Writes the last task events (start, end, failure, durations), copy outcomes and reduced copies to `events.json`, for FogBackup's Activity screen and for notifications |
 | `fogx-copy` | every 15 s (systemd timer) | Copies to this server a backup of another FOG server, when FogBackup asks for it: read-only NFS from the source's storage, every file read back and compared (SHA-256), nothing overwritten. Progress in `copy-<id>.json`; `copy-service.json` shows it is installed |
 | `fogx-trash` | every 15 s (systemd timer) | Moves the folder of a deleted image record to `<storage>/.fogx-trash/<key>`, deletes it for good after 30 days, and runs FogBackup's Put back and Delete now requests. State in `trash.json`; what Put back needs is kept in `/var/lib/fogx/` |
-| `fogx-proxy-check` | every hour (systemd timer), and at the end of `install.sh` | Sends one network boot request for a made-up card and lists who answers: another server that answers unknown PCs (it would race the right one), and the DHCP servers. Result in `proxies.json`, shown in FogBackup's Settings |
+| `fogx-proxy-check` | every hour (systemd timer), and at the end of `install.sh` | Sends one network boot request for a made-up card and lists who answers: another server that answers unknown PCs (it would race the right one), and the DHCP servers. Result in `proxies.json` (in RAM, `/run/fogx-status/`, symlinked into `fogx-status/`), shown in FogBackup's Settings |
 | `fogx-shrink` | on demand (`sudo fogx-shrink <image>`) | Builds a reduced copy `…-small` of an image, on the server, for a smaller disk; progress in `<image>.json` |
 | `fogx-fingerprint` | on demand, any user | Prints the SHA-256 fingerprint of the server's root authority, to compare with the one FogBackup shows on **Get from server**. `install.sh` prints it too |
 | `/tftpboot/old-1.5.9/snponly.efi` | static file | iPXE of FOG 1.5.9, for the `ipxe-1.5.9` profile (firmware that refuses FOG 1.6's iPXE). Downloaded by `install.sh` from FOG's GitHub repository, checked against a fixed SHA-256 |
