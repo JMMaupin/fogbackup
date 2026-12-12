@@ -90,13 +90,22 @@ def log(msg):
 
 
 def save_json(path, data, mode=0o644):
+    """Writes only when the content changes: idle, no disk write."""
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.write(text)
     os.chmod(tmp, mode)
     os.replace(tmp, path)
+    return True
 
 
 def load_json(path, default):
@@ -490,14 +499,10 @@ def sweep_orphans():
 
 
 def heartbeat():
-    """Sign of life for FogBackup (copy-service.json): fogx-copy is installed here."""
-    path = os.path.join(STATUS_DIR, "copy-service.json")
-    try:
-        if time.time() - os.path.getmtime(path) < 600:
-            return
-    except OSError:
-        pass
-    save_json(path, {"service": "fogx-copy", "version": 1, "checked": now().isoformat()})
+    """Presence for FogBackup (copy-service.json): fogx-copy is installed here.
+    FogBackup only checks that the file exists: written once, never refreshed
+    (idle, no disk write)."""
+    save_json(os.path.join(STATUS_DIR, "copy-service.json"), {"service": "fogx-copy", "version": 1})
 
 
 def tidy_status():

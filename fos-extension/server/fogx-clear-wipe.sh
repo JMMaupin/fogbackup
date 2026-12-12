@@ -13,7 +13,7 @@
 #   fogx_restore_data=1  restore of the data partitions of an image for ONE
 #                        restore: if it stayed, the next one would overwrite D:.
 #
-# Run every minute by cron (/etc/cron.d/fogx-clear-wipe), as root:
+# Run every minute by fogx-clear-wipe.timer (cron before 2026-12-12), as root:
 # removes these arguments from every host that has no task in progress
 # (states 1 Queued, 2 Checked In, 3 In-Progress). Log: /var/log/fogx-clear-wipe.log
 

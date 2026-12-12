@@ -18,7 +18,7 @@ the same disk or to a new disk.
 | [server/fogx-fingerprint.sh](server/fogx-fingerprint.sh) | prints the SHA-256 of the server's root authority (`ca.cert.der`), to compare with the one FogBackup shows on **Get from server**; any user | `/usr/local/bin/fogx-fingerprint`; also printed by `install.sh` |
 | — | iPXE of FOG 1.5.9 for the `ipxe-1.5.9` profile, downloaded by `install.sh` from FOG's GitHub repository and checked against a fixed SHA-256 (a warning if offline) | `/tftpboot/old-1.5.9/snponly.efi` |
 | [server/fogx-events.py](server/fogx-events.py) | FOG events for notifications, see [../notify/README.md](../notify/README.md) | `/usr/local/sbin/fogx-events`, `fogx-events.service`, `fogx-events.timer` (15 s), `/var/www/html/fogx-status/events.json` |
-| [server/fogx-clear-wipe.sh](server/fogx-clear-wipe.sh) | safeguard: removes the single-use arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress, every minute | `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe`, log `/var/log/fogx-clear-wipe.log` |
+| [server/fogx-clear-wipe.sh](server/fogx-clear-wipe.sh) | safeguard: removes the single-use arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress, every minute | `/usr/local/sbin/fogx-clear-wipe`, `fogx-clear-wipe.timer` (1 min), log `/var/log/fogx-clear-wipe.log` |
 | [server/fogx-copy.py](server/fogx-copy.py) | copies to this server a backup of another FOG server, requested by FogBackup (**Copy here**, followed in Activity): read-only NFS from the source's storage, every file read back and compared (SHA-256), nothing overwritten; see [Copies between FOG servers](#copies-between-fog-servers-fogx-copy) | `/usr/local/sbin/fogx-copy`, `fogx-copy.service`, `fogx-copy.timer` (15 s), `fogx-status/copy-<id>.json` and `copy-service.json`, state `/var/lib/fogx/copy/`, log `/var/log/fogx-copy.log` |
 | [server/fogx-trash.py](server/fogx-trash.py) | **trash** of the backups (FogBackup 0.11.0): a deleted image record gets its folder moved to `<storage>/.fogx-trash/<key>` (original record kept to put it back), deleted for good after 30 days; runs the request records `[fogx-untrash] <key>` / `[fogx-purge] <key>` then deletes them; no extra FOG rights; see [Trash](#trash-fogx-trash) | `/usr/local/sbin/fogx-trash`, `fogx-trash.service`, `fogx-trash.timer` (15 s), `fogx-status/trash.json`, state `/var/lib/fogx/trash/`, NFS mount (read-write) `/run/fogx-trash/sN` only while moving, log `/var/log/fogx-trash.log` |
 | — | state files read by FogBackup (`pxe.json`, `unknown.json`, `proxies.json`, `<image>.json` of `fogx-shrink`, `events.json`, `copy-<id>.json`, `copy-service.json`, `trash.json`); readable without authentication on the LAN | `/var/www/html/fogx-status/` |
@@ -29,7 +29,7 @@ the same disk or to a new disk.
 Prerequisites: FOG 1.6.1 installed on the server (Debian 13), without a DHCP
 service or proxy DHCP of its own; the network boot options of the existing
 DHCP server disabled; the packages `dnsmasq`, `mariadb-client`, `python3`,
-`xz-utils`, `cpio`, `cron`, and `nfs-common` (required with `STORAGE=nfs`;
+`xz-utils`, `cpio`, and `nfs-common` (required with `STORAGE=nfs`;
 otherwise needed to receive copies of backups from another FOG server,
 `install.sh` warns without it). The whole
 procedure is in [../docs/INSTALL.md](../docs/INSTALL.md).
@@ -50,8 +50,9 @@ sudo ./fos-extension/server/install.sh ./site.conf
   names the packages to install);
 - writes `/etc/fogx/fogx.conf`, the values of `site.conf` used on the server
   (same names, shell syntax);
-- installs the scripts in `/usr/local/sbin`, the systemd units, the cron
-  file, the state folder `fogx-status` under the web root;
+- installs the scripts in `/usr/local/sbin`, the systemd units, the state
+  folder `fogx-status` under the web root (and removes the cron file of
+  installations made before 2026-12-12);
 - renders `fog-proxy.conf.in` into `/etc/dnsmasq.d/fog-proxy.conf` (the
   interface is the one that carries `FOG_SERVER_IP`), checks it with
   `dnsmasq --test`, and restarts dnsmasq when it changed; it warns if FOG's
@@ -109,7 +110,7 @@ Optional host arguments (separated by spaces):
   another tool);
 - `fogx_wipe=1`: **erases the whole disk** and handles it as blank (the data
   partitions are lost). Removed automatically since 2026-12-01:
-  `fogx-clear-wipe` (cron of the FOG server, every minute) removes it from
+  `fogx-clear-wipe` (timer of the FOG server, every minute) removes it from
   every host that has no task in progress (Queued, Checked In, In-Progress).
   Set it **after** creating the task, otherwise it can be removed between
   the two (FogBackup does it in this order).

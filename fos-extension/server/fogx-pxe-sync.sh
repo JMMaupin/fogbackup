@@ -118,16 +118,17 @@ if ! cmp -s "$tmp/hosts" "$HOSTS"; then
     fi
 fi
 
-# Published state. updated: time of this synchronization (FogBackup waits
-# until a PC it has just changed is listed)
-publish() {   # publish <file> <content>
-    printf '%s\n' "$2" >"$1.tmp.$$"
+# Published state, written again only when its content changes: idle, no
+# disk write. updated: time of that change (not of this run).
+publish() {   # publish <file> <content without updated, starting with "{">
+    old=$(sed '1s/^{"updated":"[^"]*",/{/' "$1" 2>/dev/null) || old=
+    [ "$old" = "$2" ] && return 0
+    printf '{"updated":"%s",%s\n' "$(date -Iseconds)" "${2#\{}" >"$1.tmp.$$"
     chmod 644 "$1.tmp.$$"
     mv -f "$1.tmp.$$" "$1"
 }
-now=$(date -Iseconds)
 publish "$STATUS_DIR/pxe.json" \
-    "{\"updated\":\"$now\",\"filter\":\"$FILTER\",\"task_ttl_hours\":$PXE_TASK_TTL,\"hosts\":[$(cat "$tmp/json")],\"stale_tasks\":[$(cat "$tmp/stale")]}"
+    "{\"filter\":\"$FILTER\",\"task_ttl_hours\":$PXE_TASK_TTL,\"hosts\":[$(cat "$tmp/json")],\"stale_tasks\":[$(cat "$tmp/stale")]}"
 
 # PCs whose network boot was ignored lately (filter on): what dnsmasq logged
 # ("<xid> vendor class: PXEClient:Arch:<n>…", then "<xid> PXE(<if>) <mac>
@@ -159,4 +160,4 @@ awk -v macs="$tmp/macs" -v probe="$PROBE_MAC_PREFIX" '
         }
     }' >"$tmp/unknown" || :
 publish "$STATUS_DIR/unknown.json" \
-    "{\"updated\":\"$now\",\"filter\":\"$FILTER\",\"window_minutes\":$UNKNOWN_MINUTES,\"pcs\":[$(cat "$tmp/unknown")]}"
+    "{\"filter\":\"$FILTER\",\"window_minutes\":$UNKNOWN_MINUTES,\"pcs\":[$(cat "$tmp/unknown")]}"

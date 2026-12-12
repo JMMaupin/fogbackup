@@ -1,0 +1,10 @@
+[Unit]
+Description=fogx: removes single-use host arguments (fogx_wipe, sbmokpw...)
+After=mariadb.service mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fogx-clear-wipe
+# Quiet runs (see fogx-pxe-sync.service); a failure is still logged
+LogLevelMax=notice
+SyslogLevel=warning

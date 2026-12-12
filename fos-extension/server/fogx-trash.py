@@ -77,13 +77,22 @@ def log(msg):
 
 
 def save_json(path, data, mode=0o644):
+    """Writes only when the content changes: idle, no disk write."""
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.write(text)
     os.chmod(tmp, mode)
     os.replace(tmp, path)
+    return True
 
 
 def load_json(path, default):
@@ -354,9 +363,10 @@ def publish(results):
         "recent": load_json(RECENT, []),
         "results": results[:KEEP_RESULTS],
     }
+    # Written only when the content changes (checked: time of that change):
+    # idle, no disk write
     old = load_json(STATUS, {})
-    fresh = time.time() - (os.path.getmtime(STATUS) if os.path.exists(STATUS) else 0) < 600
-    if fresh and {k: v for k, v in old.items() if k != "checked"} == data:
+    if {k: v for k, v in old.items() if k != "checked"} == data:
         return
     data["checked"] = now().isoformat()
     save_json(STATUS, data)
@@ -402,8 +412,9 @@ def main():
     finally:
         unmount_all()
         # Snapshot taken after the requests: a record put back is known
-        save_json(SNAPSHOT, {iid: r for iid, r in live.items()
-                             if not (r.get("imageDesc") or "").startswith((UNTRASH, PURGE))}, 0o600)
+        # (fixed order: an identical snapshot is not written again)
+        save_json(SNAPSHOT, {iid: live[iid] for iid in sorted(live, key=str)
+                             if not (live[iid].get("imageDesc") or "").startswith((UNTRASH, PURGE))}, 0o600)
     publish(results)
     return 0
 

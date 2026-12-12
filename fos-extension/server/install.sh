@@ -11,7 +11,7 @@
 #   /usr/local/sbin/fogx-shrink           fogx-shrink.sh
 #   /usr/local/sbin/fogx-pxe-sync         fogx-pxe-sync.sh, fogx-pxe-sync.timer (10 s)
 #   /usr/local/sbin/fogx-events           fogx-events.py, fogx-events.timer (15 s)
-#   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, /etc/cron.d/fogx-clear-wipe
+#   /usr/local/sbin/fogx-clear-wipe       fogx-clear-wipe.sh, fogx-clear-wipe.timer (1 min)
 #   /usr/local/sbin/fogx-proxy-check      fogx-proxy-check.py, fogx-proxy-check.timer (1 h)
 #   /usr/local/sbin/fogx-copy             fogx-copy.py, fogx-copy.timer (15 s)
 #   /usr/local/sbin/fogx-trash            fogx-trash.py, fogx-trash.timer (15 s)
@@ -41,7 +41,7 @@ CONF_DIR=/etc/fogx
 SBIN=/usr/local/sbin
 UNIT_DIR=/etc/systemd/system
 DNSMASQ_CONF=/etc/dnsmasq.d/fog-proxy.conf
-CRON_FILE=/etc/cron.d/fogx-clear-wipe
+OLD_CRON_FILE=/etc/cron.d/fogx-clear-wipe   # before 2026-12-12: replaced by fogx-clear-wipe.timer
 
 say()  { echo "==> $*"; }
 info() { echo "    $*"; }
@@ -166,7 +166,6 @@ if (( ${#need[@]} > 0 )); then
     done
     die "missing commands: ${need[*]}. Install them first, for example: apt install ${pkgs[*]}"
 fi
-[[ -d /etc/cron.d ]] || die "/etc/cron.d not found: install cron first (apt install cron)"
 # fogx-copy pulls backups from the storage of another FOG server over NFS
 if ! command -v mount.nfs >/dev/null 2>&1; then
     warn "mount.nfs not found: this server cannot receive copies of backups from another FOG server (apt install nfs-common)"
@@ -275,14 +274,19 @@ say "Timers: $UNIT_DIR"
 units_changed=0
 for u in fogx-pxe-sync.service fogx-pxe-sync.timer fogx-events.service fogx-events.timer \
          fogx-proxy-check.service fogx-proxy-check.timer fogx-copy.service fogx-copy.timer \
-         fogx-trash.service fogx-trash.timer; do
+         fogx-trash.service fogx-trash.timer fogx-clear-wipe.service fogx-clear-wipe.timer; do
     install_file "$HERE/$u" "$UNIT_DIR/$u" 644
     [[ $FILE_CHANGED -eq 1 ]] && units_changed=1
 done
 [[ $units_changed -eq 1 ]] && systemctl daemon-reload
 systemctl enable -q --now fogx-pxe-sync.timer fogx-events.timer fogx-proxy-check.timer fogx-copy.timer \
-    fogx-trash.timer
-info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer, fogx-copy.timer, fogx-trash.timer"
+    fogx-trash.timer fogx-clear-wipe.timer
+info "enabled    fogx-pxe-sync.timer, fogx-events.timer, fogx-proxy-check.timer, fogx-copy.timer, fogx-trash.timer, fogx-clear-wipe.timer"
+# Earlier installations ran fogx-clear-wipe from cron, which logged every run
+if [[ -f $OLD_CRON_FILE ]]; then
+    rm -f "$OLD_CRON_FILE"
+    info "removed    $OLD_CRON_FILE (replaced by fogx-clear-wipe.timer)"
+fi
 # List of answered PCs written at once (the filter may have just changed)
 if "$SBIN/fogx-pxe-sync"; then
     info "synced     $CONF_DIR/pxe-hosts"
@@ -312,15 +316,6 @@ if fp_out=$(/usr/local/bin/fogx-fingerprint 2>&1); then
 else
     warn "$fp_out"
 fi
-
-# ---------------------------------------------------------------- cron
-say "Safeguard for single-use host arguments: $CRON_FILE"
-{
-    echo "# fogx-clear-wipe: removes single-use fogx host arguments from every host"
-    echo "# without a task in progress. Installed by fos-extension/server/install.sh."
-    echo "* * * * * root $SBIN/fogx-clear-wipe"
-} >"$TMP_DIR/fogx-clear-wipe.cron"
-install_file "$TMP_DIR/fogx-clear-wipe.cron" "$CRON_FILE" 644
 
 # ---------------------------------------------------------------- postinit scripts
 if [[ $STORAGE == nfs ]]; then

@@ -141,11 +141,17 @@ All of these are installed by one command,
 `sudo ./fos-extension/server/install.sh ./site.conf`. It can be run again at
 any time: it only changes what differs.
 
+**Idle, fogx writes nothing to disk.** The timers below only read FOG's
+database and the status files. A status file is written again only when its
+content changes, a log line only records an event, and the timer runs are not
+logged in the system journal (`LogLevelMax=notice` in their units). Without
+this, a FOG server in a VM kept its host's disks busy around the clock.
+
 | Component | Runs | Purpose |
 | --- | --- | --- |
 | Proxy DHCP (dnsmasq, `/etc/dnsmasq.d/fog-proxy.conf`) | permanently | Answers network boot requests **without** handing out addresses: the network's DHCP server (box, router, NAS) is left alone. **PXE filter** (`PXE_FILTER=tasks`, the default): it answers only the PCs listed in `/etc/fogx/pxe-hosts`; any other PC gets no answer and starts from its disk. Each answered PC gets the boot file of its profile |
 | `fogx-pxe-sync` | every 10 s (systemd timer) | Reads FOG's database and lists the PCs to answer: those with a task waiting (for less than `PXE_TASK_TTL` hours, 24 by default) or running on **this** server, and those on their way to trusting its Secure Boot key. Turns the `fogx_pxe=` host argument (standard, Secure Boot, old iPXE) into the profile of each. Publishes `pxe.json` (PCs answered and why, stale tasks) and `unknown.json` (PCs whose network boot was ignored in the last 15 minutes, used by FogBackup's **New PC…**) |
-| `fogx-clear-wipe` | every minute (cron) | Removes the one-shot host arguments (`fogx_wipe`, `fogx_data`, `fogx_restore_data`, `sbmokpw`) from any host without a running task, so that a forgotten wipe never applies to a later task |
+| `fogx-clear-wipe` | every minute (systemd timer) | Removes the one-shot host arguments (`fogx_wipe`, `fogx_data`, `fogx_restore_data`, `sbmokpw`) from any host without a running task, so that a forgotten wipe never applies to a later task |
 | `fogx-events` | every 15 s (systemd timer) | Writes the last task events (start, end, failure, durations), copy outcomes and reduced copies to `events.json`, for FogBackup's Activity screen and for notifications |
 | `fogx-copy` | every 15 s (systemd timer) | Copies to this server a backup of another FOG server, when FogBackup asks for it: read-only NFS from the source's storage, every file read back and compared (SHA-256), nothing overwritten. Progress in `copy-<id>.json`; `copy-service.json` shows it is installed |
 | `fogx-trash` | every 15 s (systemd timer) | Moves the folder of a deleted image record to `<storage>/.fogx-trash/<key>`, deletes it for good after 30 days, and runs FogBackup's Put back and Delete now requests. State in `trash.json`; what Put back needs is kept in `/var/lib/fogx/` |

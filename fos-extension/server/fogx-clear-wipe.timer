@@ -1,0 +1,13 @@
+# Safeguard for single-use host arguments: every minute
+# (see /usr/local/sbin/fogx-clear-wipe). Replaces /etc/cron.d/fogx-clear-wipe:
+# cron logged every run (session opened and closed).
+[Unit]
+Description=fogx: single-use host arguments
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

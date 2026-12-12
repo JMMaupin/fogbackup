@@ -8,3 +8,6 @@ Type=oneshot
 ExecStart=/usr/local/sbin/fogx-proxy-check
 # Exit code 2 (another server answers unknown PCs) is a finding, not a failure
 SuccessExitStatus=2
+# Result in proxies.json: the printed output (useful when run by hand) is not
+# logged at every check; a failure is
+LogLevelMax=notice

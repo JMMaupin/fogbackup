@@ -4,7 +4,8 @@
 The notification service only accepts publications made on the machine it
 runs on (for example, a NAS), and FOG runs on another machine: this script,
 run every 15 s (fogx-events.timer), detects state changes and writes them to
-/var/www/html/fogx-status/events.json; the optional relay on the machine of
+/var/www/html/fogx-status/events.json (only when there are some: idle, this
+script writes nothing to disk); the optional relay on the machine of
 the notification service (notify/fog_notify.py) reads them over HTTPS and
 publishes them.
 
@@ -48,13 +49,22 @@ def load(path, default):
 
 
 def save(path, data, mode=0o644):
+    """Writes only when the content changes: idle, no disk write."""
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.write(text)
     os.chmod(tmp, mode)
     os.replace(tmp, path)
+    return True
 
 
 def fog_tasks():
@@ -91,7 +101,8 @@ def main():
     shrinks = state.setdefault("shrink", {})
     next_id = state.setdefault("next_id", 1)
     doc = load(EVENTS, {"events": []})
-    events = doc.get("events", [])
+    published = list(doc.get("events", []))
+    events = list(published)
     t = now()
 
     def emit(**ev):
@@ -137,8 +148,9 @@ def main():
             tasks.pop(k, None)
     state["next_id"] = next_id
     save(STATE, state, 0o600)
-    doc = {"updated": t.isoformat(), "events": events[-KEEP:]}
-    save(EVENTS, doc)
+    # updated: time of the latest event published, not of this run
+    if published != events[-KEEP:]:
+        save(EVENTS, {"updated": t.isoformat(), "events": events[-KEEP:]})
 
 
 if __name__ == "__main__":

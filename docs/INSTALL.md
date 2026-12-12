@@ -626,7 +626,7 @@ becomes the proxy DHCP's interface), and that the commands it needs are
 there; otherwise it stops and names the packages to install, for example:
 
 ```sh
-sudo apt install dnsmasq mariadb-client python3 xz-utils cpio cron nfs-common
+sudo apt install dnsmasq mariadb-client python3 xz-utils cpio nfs-common
 ```
 
 (`nfs-common` is required for `STORAGE=nfs`: `install.sh`, `fogx-shrink` and
@@ -657,7 +657,7 @@ Then it installs:
 | `/usr/local/sbin/fogx-pxe-sync`, `fogx-pxe-sync.timer` (10 s) | fills `/etc/fogx/pxe-hosts` ([section 7.1](#71-which-pcs-the-proxy-answers)); state in `https://<server>/fogx-status/pxe.json`, which FogBackup waits for before restarting a PC, and PCs ignored in the last 15 minutes in `fogx-status/unknown.json` (FogBackup's **New PC…**); log `/var/log/fogx-pxe-sync.log` |
 | `/usr/local/sbin/fogx-proxy-check`, `fogx-proxy-check.timer` (1 h) | sends one network boot request for a made-up network card and lists the servers that answer it: another proxy that answers unknown PCs, more than one DHCP server; result in `fogx-status/proxies.json` |
 | `/tftpboot/old-1.5.9/snponly.efi` | the downloaded iPXE of FOG 1.5.9 (see above) |
-| `/usr/local/sbin/fogx-clear-wipe`, `/etc/cron.d/fogx-clear-wipe` (every minute) | removes one-shot host arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress |
+| `/usr/local/sbin/fogx-clear-wipe`, `fogx-clear-wipe.timer` (every minute) | removes one-shot host arguments (`fogx_wipe`, `sbmokpw`, `fogx_data`, `fogx_restore_data`) from every host without a task in progress |
 | `/usr/local/sbin/fogx-events`, `fogx-events.timer` (15 s) | FOG events in `https://<server>/fogx-status/events.json`, read by FogBackup (**Activity**) and by the optional notifications |
 | `/usr/local/sbin/fogx-shrink` | reduced copy of an image for a smaller disk, run on demand: `sudo fogx-shrink <image>` |
 | `/usr/local/sbin/fogx-copy`, `fogx-copy.timer` (15 s) | copies to this server a backup of another FOG server, when FogBackup asks for it (**Copy here**): reads the source's storage over read-only NFS, reads every file back and compares its SHA-256, never overwrites anything; progress in `fogx-status/copy-<id>.json`, log `/var/log/fogx-copy.log` |

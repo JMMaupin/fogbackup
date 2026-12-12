@@ -5,3 +5,8 @@ After=mariadb.service mysql.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/fogx-events
+# Quiet runs: neither systemd's "Starting/Finished" nor normal output in the
+# journal (a disk write every 10-15 s otherwise); a failure and any error
+# message of the script are still logged.
+LogLevelMax=notice
+SyslogLevel=warning
