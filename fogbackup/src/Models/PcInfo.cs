@@ -16,7 +16,10 @@ public sealed record PartitionInfo(
     Guid? PartitionGuid,
     // Space used on the volume (volume size − free space); null if the
     // partition has no readable file system (MSR…)
-    long? UsedBytes = null)
+    long? UsedBytes = null,
+    // Windows boot partition (IsSystem): the EFI partition Windows started from,
+    // according to the BCD; it can be on another disk than C:
+    bool IsSystem = false)
 {
     // Partitions that fogx always backs up; data ones only on request
     public bool IsBackedUp => Role != PartitionRole.Data && Role != PartitionRole.Other;
@@ -43,7 +46,11 @@ public sealed record DiskInfo(
     // Identifier of the partition table, as Linux reads it (PTUUID): GUID of a
     // GPT disk, or MBR signature as 8 hexadecimal digits. It follows the disk
     // from one slot to another; fogx uses it to find the Windows disk.
-    string? DiskId = null);
+    string? DiskId = null,
+    // Disk offline in Windows; reason 4 = "Collision" (same identifier as
+    // another disk: a clone)
+    bool IsOffline = false,
+    int OfflineReason = 0);
 
 public enum CheckState { Ok, Warning, Failed, Unknown }
 
@@ -61,4 +68,14 @@ public sealed record PcInfo(
     bool SecureBootOn = false)
 {
     public DiskInfo? WindowsDisk => Disks.FirstOrDefault(d => d.HoldsWindows);
+
+    // Disk that holds the Windows boot partition
+    public DiskInfo? SystemDisk => Disks.FirstOrDefault(d => d.Partitions.Any(p => p.IsSystem));
+
+    // Windows starts from another disk than its own (installed with several
+    // disks plugged in): removing that other disk stops Windows from starting,
+    // and a full backup of the Windows disk would not start on its own. Only C:
+    // can then be backed up.
+    public bool StartsFromOtherDisk =>
+        WindowsDisk is { } w && SystemDisk is { } s && s.Number != w.Number;
 }

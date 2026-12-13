@@ -97,6 +97,67 @@ motherboard between the backup and the restore.
   `clean` on another PC), then start again.
 - When in doubt, fogx **stops without writing anything** and lists the disks.
 
+### Windows that starts from another disk (FogBackup 0.11.7)
+
+Installed while several disks were plugged in, Windows sometimes puts its
+**boot partition (EFI) on another disk** than C:. Everything works… until the
+day that other disk is replaced or wiped: the PC no longer starts, although
+Windows is intact. And a backup of the Windows disk does not hold what makes
+it start.
+
+FogBackup detects it: yellow banner **Windows starts from another disk** on
+the home screen, line "Windows starts from its own disk" in yellow, and, in
+**Back up**, **Include system partitions** unchecked and disabled: only
+**C:** can be backed up (restorable on the same disk only).
+
+![Home: Windows starts from another disk](screenshots/home-start-other-disk.png)
+
+![Back up: system partitions disabled](screenshots/backup-start-other-disk.png)
+
+**Repair startup…** (the banner's button) gives the Windows disk its own
+boot partition, in a minute, without a forced restart:
+
+1. room: an unused EFI partition of the Windows disk, otherwise 200 to
+   300 MB of free space, otherwise C: shrunk by 300 MB;
+2. a FAT32 EFI partition;
+3. boot files copied, **in the version this PC's firmware accepts** (the one
+   it has just started from);
+4. the firmware's "Windows Boot Manager" entry pointed at the Windows disk;
+5. **Restart now**, then check on the home screen: banner gone, green line.
+
+The other disk keeps its files: if anything fails, the PC starts as before.
+Requirements: UEFI, Windows disk in GPT, BitLocker off.
+
+| Confirmation | Done |
+| --- | --- |
+| ![Repair startup: what will be done](screenshots/repair-startup.png) | ![Repair startup: done, restart](screenshots/repair-startup-done.png) |
+
+**By hand, without FogBackup** (as administrator):
+
+```bat
+diskpart
+  select disk <number of the Windows disk>
+  create partition efi size=300        (or first: select volume C, shrink desired=300)
+  format quick fs=fat32 label=System
+  assign letter=S
+  exit
+bcdboot C:\Windows /s S: /f UEFI
+bcdedit /set {bootmgr} device partition=S:
+```
+
+Trap: `bcdboot` copies a `bootmgfw.efi` signed by Microsoft's new certificate
+("PCA 2026"); a firmware that does not know it refuses it **silently** and
+the PC starts from the network. Then replace
+`S:\EFI\Microsoft\Boot\bootmgfw.efi` and `S:\EFI\Boot\bootx64.efi` with the
+`bootmgfw.efi` of the old EFI partition (or of a
+`C:\Windows\WinSxS\amd64_microsoft-windows-b..ore-bootmanager-efi_*` folder,
+signed "PCA 2011"). FogBackup does it by itself.
+
+Another trap: a **cloned** disk (same identifier as another) is put
+**offline** by Windows; its partitions cannot be read and FOG would stop.
+FogBackup reports it ("Disk N is offline"): Disk Management → right-click the
+disk → **Online** (Windows gives it a new identifier), or unplug it.
+
 ### Windows
 
 - **BitLocker off** on C: (device encryption too): fogx cannot read an
@@ -206,6 +267,8 @@ green (or yellow) to back up.
 | Line | If it is red |
 | --- | --- |
 | UEFI firmware | yellow only: PC in Legacy mode, restoring to a new disk is not supported; switch to UEFI in the BIOS |
+| Windows starts from its own disk | yellow only (0.11.7): Windows starts from another disk, only C: can be backed up; **Repair startup…** (see "Windows that starts from another disk") |
+| Disk N is offline | yellow, shown only when there is a problem (0.11.7): cloned or offline disk, see the same section |
 | BitLocker off | decrypt C: and wait for the end |
 | Fast startup off | yellow only: turned off automatically before the backup |
 | Hibernation off | yellow only: hibernation is turned off **for good** by the **Restart now** click; Windows then deletes `hiberfil.sys` (often 10 to 30 GB), which is not in the backup (since 0.6.4) |
@@ -629,6 +692,7 @@ sequence fails tells where to look (cable and firmware, DHCP, TFTP, task).
 | "udhcpc: no lease", then "Failed to get an IP via DHCP!" on screen (FOS) | the PC has lost the network: nothing was written, the task is still waiting. Turn the PC off (mains unplugged for 10 s), start again. If even the network boot no longer gets through, with the link lights on: restart the network **switch** (already seen with a small desk switch that no longer forwarded the PC's port). If the server has the 10-second boot delay (see [INSTALL.md](INSTALL.md)), "Sleeping 10 seconds…" on screen is normal |
 | "Verification failed: Security Policy Violation" on screen | Secure Boot on and FOG not trusted (by this PC, for this server): **Trust FOG** |
 | "this disk does not match the backup" on screen | other disk or Windows reinstalled: nothing was written. Start again with **The disk was replaced or wiped** |
+| The PC no longer starts after a disk that was **not** the Windows one was replaced or unplugged | its boot partition was on that disk: put it back, start, then **Repair startup…**; otherwise the manual procedure ("Windows that starts from another disk") from a WinPE stick |
 | "disk too small" on screen | smaller disk: reduced copy |
 | "this PC has N internal disks and nothing says which one holds Windows" | PC with several disks backed up without FogBackup 0.5.3 or later: run the operation again from FogBackup on the PC. Nothing was read or written |
 | "the Windows disk of this PC (fogx_disk=…) is not here" | Windows disk missing, replaced by an already used disk, or reformatted: wipe it (it will be taken as the only blank disk), or run FogBackup again on the PC. Nothing was written |

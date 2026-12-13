@@ -49,6 +49,20 @@
                 </DockPanel>
             </Border>
 
+            <!-- Windows starts from another disk: only C: can be backed up (0.11.7) -->
+            <Border x:Name="StartupBox" Style="{StaticResource WarnBanner}" Margin="0,16,0,0" Padding="14,10" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="RepairButton" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Repair startup…"
+                            Padding="12,4" Margin="8,0,0,0" Click="Repair_Click" Style="{StaticResource BannerButton}" />
+                    <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE7BA;" FontSize="16" Margin="0,1,10,0" VerticalAlignment="Top" Foreground="#7A4B00" />
+                    <StackPanel>
+                        <TextBlock x:Name="StartupTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" Foreground="#7A4B00"
+                                   Text="Windows starts from another disk" />
+                        <TextBlock x:Name="StartupText" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="#7A4B00" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- Last backup -->
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <DockPanel>

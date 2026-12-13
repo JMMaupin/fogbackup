@@ -52,6 +52,21 @@ static class DemoScreenshots
         await Scene(new("wifi", WifiOnly: true));
         await Shot("home-wifi-only");
 
+        // Windows starts from another disk (0.11.7): warning, C: only, Repair startup
+        await Scene(new("startdisk", OtherStartDisk: true));
+        await Shot("home-start-other-disk");
+        await Scene(new("startdisk", OtherStartDisk: true), "backup");
+        await Shot("backup-start-other-disk");
+        if (state.Pc != null && StartupRepair.MakePlan(state.Pc, out _) is { } plan)
+        {
+            var repair = new RepairStartupView(state, w.Navigate, plan);
+            w.Show(repair);
+            await Shot("repair-startup");
+            repair.Start();
+            await Settle(5000);
+            await Shot("repair-startup-done");
+        }
+
         // Secure Boot on: trust FOG once
         await Scene(new("secureboot", SecureBoot: true));
         await Shot("home-secure-boot");

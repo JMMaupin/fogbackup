@@ -351,6 +351,41 @@ button is a red "Restart and restore", under a red banner that names the
 backup date and what is lost. fogx refuses to write if the disk no longer
 matches.
 
+## Starting from another disk and "Repair startup" (since 0.11.7)
+
+Windows installed on a PC with several disks plugged in sometimes puts its
+EFI partition on a data disk; once that disk is replaced, the PC no longer
+starts, although Windows is intact.
+
+- **Detection**: the `IsSystem` partition (MSFT_Partition) is on another disk
+  than C: → check "Windows starts from its own disk" in **yellow** (never
+  blocking), banner on the home screen (`PcInfo.StartsFromOtherDisk`).
+- **Back up**: "Include system partitions" is **unchecked and disabled**;
+  only C: can be backed up (`-win-` image), data partitions disabled too.
+- **Repair startup…** ([src/Services/StartupRepair.cs](src/Services/StartupRepair.cs),
+  screen `RepairStartupView`): room (unused EFI partition of the Windows
+  disk, otherwise free space ≥ 200 MB, otherwise C: shrunk by 300 MB),
+  `diskpart` (creation, FAT32, temporary letter), `bcdboot`, then **the
+  `bootmgfw.efi` of the current EFI partition copied over if it is signed
+  differently**, `bcdedit /set {bootmgr} device` and
+  `{fwbootmgr} displayorder … /addfirst`. Each step is checked on the real
+  state (WMI, files, hashes), never on `diskpart`'s messages (localized).
+  UEFI + GPT + BitLocker off. **Deliberate exception** to the rule
+  "FogBackup never changes the disk": only on a click, after confirmation,
+  with progress shown; the other disk's files stay in place (if anything
+  fails, the PC starts as before).
+- **Offline disk** (`IsOffline`, reason 4 = Collision: a clone with the same
+  GUID): yellow line "Disk N is offline", shown only in that case.
+
+Traps found while testing: `bcdboot` copies a `bootmgfw.efi` signed
+"Windows Production PCA 2026" that a firmware `db` holding only PCA 2011
+refuses **silently**; `bcdboot /s` did not point the firmware entry at the
+new partition; `IsSystem` follows the BCD's `device` and can be wrong: the
+reliable indicator is
+`HKLM\SYSTEM\CurrentControlSet\Control\FirmwareBootDevice`. Final test:
+repair with free space, green check, then a start **with the second SSD
+unplugged**, Secure Boot on.
+
 ## Icon
 
 Drawn as vectors in [tools/IconGen/Program.cs](tools/IconGen/Program.cs)

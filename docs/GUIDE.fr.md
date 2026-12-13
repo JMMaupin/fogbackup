@@ -101,6 +101,68 @@ restauration.
   USB, ou `diskpart` → `clean` sur un autre PC), puis recommencer.
 - Dans le doute, fogx **s'arrête sans rien écrire** et liste les disques.
 
+### Windows qui démarre depuis un autre disque (FogBackup 0.11.7)
+
+Installé alors que plusieurs disques étaient branchés, Windows met parfois sa
+**partition de démarrage (EFI) sur un autre disque** que C:. Tout marche…
+jusqu'au jour où cet autre disque est changé ou effacé : le PC ne démarre
+plus, alors que Windows est intact. Et une sauvegarde du disque de Windows
+ne contient pas ce qui le fait démarrer.
+
+FogBackup le détecte : bandeau jaune **Windows starts from another disk** sur
+l'accueil, ligne « Windows starts from its own disk » en jaune, et, dans
+**Back up**, la case **Include system partitions** décochée et grisée : seule
+**C:** se sauvegarde (restaurable sur ce même disque seulement).
+
+![Accueil : Windows démarre depuis un autre disque](screenshots/home-start-other-disk.png)
+
+![Back up : partitions système grisées](screenshots/backup-start-other-disk.png)
+
+**Repair startup…** (bouton du bandeau) donne au disque de Windows sa propre
+partition de démarrage, en une minute, sans redémarrage imposé :
+
+1. place : une partition EFI inutilisée du disque de Windows, sinon 200 à
+   300 Mo d'espace libre, sinon C: réduite de 300 Mo ;
+2. partition EFI FAT32 ;
+3. fichiers de démarrage copiés, **dans la version que le BIOS de ce PC
+   accepte** (celle d'où il vient de démarrer) ;
+4. entrée « Windows Boot Manager » du BIOS dirigée vers le disque de Windows ;
+5. **Restart now**, puis vérifier sur l'accueil : bandeau disparu, ligne verte.
+
+L'autre disque garde ses fichiers : en cas d'échec, le PC démarre comme
+avant. Conditions : UEFI, disque de Windows en GPT, BitLocker coupé.
+
+| Confirmation | Fini |
+| --- | --- |
+| ![Repair startup : ce qui va être fait](screenshots/repair-startup.png) | ![Repair startup : fini, redémarrer](screenshots/repair-startup-done.png) |
+
+**À la main, sans FogBackup** (administrateur) :
+
+```bat
+diskpart
+  select disk <n° du disque de Windows>
+  create partition efi size=300        (ou d'abord : select volume C, shrink desired=300)
+  format quick fs=fat32 label=System
+  assign letter=S
+  exit
+bcdboot C:\Windows /s S: /f UEFI
+bcdedit /set {bootmgr} device partition=S:
+```
+
+Piège : `bcdboot` copie un `bootmgfw.efi` signé par le nouveau certificat
+Microsoft (« PCA 2026 ») ; un BIOS qui ne le connaît pas le refuse **sans
+message** et le PC part sur le réseau. Remplacer alors
+`S:\EFI\Microsoft\Boot\bootmgfw.efi` et `S:\EFI\Boot\bootx64.efi` par le
+`bootmgfw.efi` de l'ancienne partition EFI (ou d'un dossier
+`C:\Windows\WinSxS\amd64_microsoft-windows-b..ore-bootmanager-efi_*`, signé
+« PCA 2011 »). FogBackup le fait seul.
+
+Autre piège : un disque **cloné** (même identifiant qu'un autre) est mis
+**hors ligne** par Windows ; ses partitions sont illisibles et FOG
+s'arrêterait. FogBackup le signale (« Disk N is offline ») : Gestion des
+disques → clic droit sur le disque → **Online** (Windows lui donne un nouvel
+identifiant), ou le débrancher.
+
 ### Windows
 
 - **BitLocker désactivé** sur C: (le chiffrement de l'appareil aussi) : fogx
@@ -216,6 +278,8 @@ jaune) pour sauvegarder.
 | Ligne | Si elle est rouge |
 | --- | --- |
 | UEFI firmware | jaune seulement : PC en mode Legacy, la restauration sur un disque neuf n'est pas possible ; passer en UEFI dans le BIOS |
+| Windows starts from its own disk | jaune seulement (0.11.7) : Windows démarre depuis un autre disque, seule C: se sauvegarde ; **Repair startup…** (voir « Windows qui démarre depuis un autre disque ») |
+| Disk N is offline | jaune, n'apparaît qu'en cas de problème (0.11.7) : disque cloné ou hors ligne, voir la même section |
 | BitLocker off | déchiffrer C: et attendre la fin |
 | Fast startup off | jaune seulement : coupé automatiquement avant la sauvegarde |
 | Hibernation off | jaune seulement : la mise en veille prolongée est coupée **pour de bon** au clic sur **Restart now** ; Windows supprime alors `hiberfil.sys` (souvent 10 à 30 Go), qui n'entre pas dans la sauvegarde (depuis la 0.6.4) |
@@ -651,6 +715,7 @@ où chercher (câble et firmware, DHCP, TFTP, tâche).
 | « udhcpc: no lease », puis « Failed to get an IP via DHCP! » à l'écran (FOS) | le PC n'a plus de réseau : rien n'a été écrit, la tâche attend toujours. Éteindre le PC (secteur débranché 10 s), relancer. Si même le démarrage réseau n'aboutit plus, voyants allumés : redémarrer le **switch** réseau (cas déjà vu avec un petit switch de bureau qui ne relayait plus le port du PC). Si le serveur a la pause de démarrage de 10 s (voir [INSTALL.md](INSTALL.md)), « Sleeping 10 seconds… » à l'écran est normal |
 | « Verification failed: Security Policy Violation » à l'écran | Secure Boot actif et FOG pas approuvé (par ce PC, pour ce serveur) : **Trust FOG** |
 | « this disk does not match the backup » à l'écran | autre disque ou Windows réinstallé : rien n'a été écrit. Recommencer avec **The disk was replaced or wiped** |
+| Le PC ne démarre plus après avoir changé ou débranché un disque qui n'était **pas** celui de Windows | sa partition de démarrage était sur ce disque : le remettre, démarrer, puis **Repair startup…** ; sinon procédure manuelle (« Windows qui démarre depuis un autre disque ») depuis une clé WinPE |
 | « disk too small » à l'écran | disque plus petit : copie réduite |
 | « this PC has N internal disks and nothing says which one holds Windows » | PC à plusieurs disques sauvegardé sans FogBackup 0.5.3 ou plus récent : relancer l'opération depuis FogBackup sur le PC. Rien n'a été lu ni écrit |
 | « the Windows disk of this PC (fogx_disk=…) is not here » | disque de Windows absent, remplacé par un disque déjà utilisé, ou reformaté : l'effacer (il sera pris comme seul disque vierge), ou relancer FogBackup sur le PC. Rien n'a été écrit |

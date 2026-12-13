@@ -17,6 +17,13 @@ public partial class BackupView : UserControl
         InitializeComponent();
         this.state = state;
         this.navigate = navigate;
+        // Windows starts from another disk: system partitions left out until
+        // this is repaired (0.11.7)
+        if (state.Pc?.StartsFromOtherDisk == true)
+        {
+            IncludeSystem.IsChecked = false;
+            IncludeSystem.IsEnabled = false;
+        }
         BuildDataList();
         Render();
     }
@@ -58,6 +65,9 @@ public partial class BackupView : UserControl
         var sys = disk.Partitions.Where(p => p.IsBackedUp && p.Role != PartitionRole.Windows).ToList();
         SysSub.Text = string.Join(" · ", sys.Select(p => $"{p.Role switch { PartitionRole.Efi => "EFI", PartitionRole.Msr => "MSR", PartitionRole.Recovery => "Recovery", _ => p.Role.ToString() }} {DiskBar.Gb(p.Size)}"))
                       + ". Needed to start Windows on a new or replaced disk.";
+        if (state.Pc is { StartsFromOtherDisk: true, SystemDisk: { } start })
+            SysSub.Text = $"Not possible: Windows starts from Disk {start.Number} ({start.FriendlyName}), not from this disk. "
+                          + "Repair startup on the home screen first.";
 
         // Data partitions: exceptional, only possible with fogx (system partitions
         // checked) and on a GPT disk (found by their GUID)

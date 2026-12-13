@@ -32,7 +32,9 @@ public static class Demo
         bool WifiOnly = false,
         // Last backup of this PC: null = finished days ago (no banner)
         int? LastTaskState = null,
-        int LastTaskMinutesAgo = 0);
+        int LastTaskMinutesAgo = 0,
+        // Windows starts from the EFI partition of a second disk (0.11.7)
+        bool OtherStartDisk = false);
 
     public static Scene Current { get; private set; } = new("home");
 
@@ -41,17 +43,30 @@ public static class Demo
     public static PcInfo Pc()
     {
         const long GB = 1_000_000_000;
+        var other = Current.OtherStartDisk;
+        var efi = new PartitionInfo(1, PartitionRole.Efi, 1_048_576, 100_000_000, null, null, "FAT32", 68_000_000, null,
+            Guid.Parse("8f3a0c52-1d2b-4e7a-9c01-3b5d6e7f8a91"), 32_000_000, IsSystem: true);
         var disk = new DiskInfo(0, "NVMe SSD 1TB", 1_000 * GB, "GPT", "NVMe", true,
         [
-            new(1, PartitionRole.Efi, 1_048_576, 100_000_000, null, null, "FAT32", 68_000_000, null, Guid.Parse("8f3a0c52-1d2b-4e7a-9c01-3b5d6e7f8a91"), 32_000_000),
+            .. other ? Array.Empty<PartitionInfo>() : [efi],
             new(2, PartitionRole.Msr, 101_048_576, 16_777_216, null, null, null, null, null, Guid.Parse("4b7e2d10-9a3c-4f58-b6e2-0c1d2e3f4a5b")),
             new(3, PartitionRole.Windows, 118_000_000, 475 * GB, 'C', "Windows", "NTFS", 295 * GB, null, Guid.Parse("c2d4e6f8-1a3b-4c5d-8e9f-a0b1c2d3e4f5"), 180 * GB),
             new(4, PartitionRole.Recovery, 475_118_000_000, 750_000_000, null, null, "NTFS", 110_000_000, null, Guid.Parse("7a9c1e3f-5b7d-4f91-a2c4-e6f80a1c3e5d"), 640_000_000),
             new(5, PartitionRole.Data, 475_868_000_000, 524 * GB, 'D', "Data", "NTFS", 214 * GB, null, Guid.Parse("1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b"), 310 * GB),
         ], "6a1f9c2e-4b7d-4e3a-9f81-2c5d7e9a0b13");
+        // Second disk of the "other start disk" scene: it holds the EFI partition
+        var second = new DiskInfo(1, "SATA SSD 500GB", 500 * GB, "GPT", "SATA", false,
+        [
+            efi,
+            new(2, PartitionRole.Data, 101_048_576, 499 * GB, 'E', "Archive", "NTFS", 120 * GB, null, Guid.Parse("2b4d6f80-1a3c-4e5f-9a7b-8c9d0e1f2a3b"), 379 * GB),
+        ], "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a");
         var checks = new List<ReadinessCheck>
         {
             new("firmware", "UEFI firmware", CheckState.Ok),
+            other
+                ? new("startdisk", "Windows starts from its own disk", CheckState.Warning,
+                    "Starts from Disk 1 (SATA SSD 500GB): see above")
+                : new("startdisk", "Windows starts from its own disk", CheckState.Ok),
             new("bitlocker", "BitLocker off", CheckState.Ok),
             new("faststartup", "Fast startup off", CheckState.Ok),
             new("hibernation", "Hibernation off", CheckState.Ok, "hiberfil.sys is not in the backup"),
@@ -61,7 +76,7 @@ public static class Demo
             new("display", "Screen: HDMI on Intel(R) UHD Graphics 770", CheckState.Ok,
                 "HDMI, Generic monitor. The backup screens appear where the BIOS appears"),
         };
-        return new PcInfo("OFFICE-PC", "Generic", "Desktop PC", "Windows 11 Pro", "UEFI", [disk], checks, Current.SecureBoot);
+        return new PcInfo("OFFICE-PC", "Generic", "Desktop PC", "Windows 11 Pro", "UEFI", other ? [disk, second] : [disk], checks, Current.SecureBoot);
     }
 
     public static ReadinessCheck NetworkCheck() => Current.WifiOnly

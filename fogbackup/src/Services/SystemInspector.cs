@@ -29,6 +29,7 @@ public static class SystemInspector
         var checks = new List<ReadinessCheck>
         {
             CheckFirmware(),
+            CheckStartDisk(disks),
             CheckBitLocker(),
             CheckFastStartup(),
             CheckHibernation(),
@@ -37,6 +38,8 @@ public static class SystemInspector
             CheckBootOrder(),
             DisplayInspector.Check(),
         };
+        // Offline disks (clone): reported only when there are some
+        checks.AddRange(CheckOfflineDisks(disks));
         return new PcInfo(
             Environment.MachineName,
             manufacturer,
@@ -86,13 +89,13 @@ public static class SystemInspector
 
     // ------------------------------------------------------------ disks
 
-    static List<DiskInfo> ReadDisks()
+    internal static List<DiskInfo> ReadDisks()
     {
         var systemLetter = char.ToUpperInvariant(Path.GetPathRoot(Environment.SystemDirectory)![0]);
         var volumes = ReadVolumes();
         var disks = new List<DiskInfo>();
         using var ds = new ManagementObjectSearcher(StorageNs,
-            "SELECT Number, FriendlyName, Size, PartitionStyle, BusType, Guid, Signature FROM MSFT_Disk");
+            "SELECT Number, FriendlyName, Size, PartitionStyle, BusType, Guid, Signature, IsOffline, OfflineReason FROM MSFT_Disk");
         foreach (ManagementObject d in ds.Get())
         {
             var number = Convert.ToInt32(d["Number"]);
@@ -106,7 +109,9 @@ public static class SystemInspector
                 BusName(Convert.ToUInt16(d["BusType"])),
                 parts.Any(p => p.Role == PartitionRole.Windows),
                 parts,
-                DiskId(style, d["Guid"] as string, d["Signature"])));
+                DiskId(style, d["Guid"] as string, d["Signature"]),
+                d["IsOffline"] is bool off && off,
+                Convert.ToInt32(d["OfflineReason"] ?? 0)));
         }
         return disks.OrderBy(d => d.Number).ToList();
     }
@@ -146,7 +151,7 @@ public static class SystemInspector
     {
         var list = new List<PartitionInfo>();
         using var ps = new ManagementObjectSearcher(StorageNs,
-            $"SELECT PartitionNumber, Offset, Size, DriveLetter, AccessPaths, GptType, Guid, MbrType FROM MSFT_Partition WHERE DiskNumber = {disk}");
+            $"SELECT PartitionNumber, Offset, Size, DriveLetter, AccessPaths, GptType, Guid, MbrType, IsSystem FROM MSFT_Partition WHERE DiskNumber = {disk}");
         foreach (ManagementObject p in ps.Get())
         {
             char? letter = p["DriveLetter"] is char c && c != '\0' ? char.ToUpperInvariant(c) : null;
@@ -170,7 +175,8 @@ public static class SystemInspector
                 vol?.Free,
                 gptType,
                 ParseGuid(p["Guid"] as string),
-                used));
+                used,
+                p["IsSystem"] is bool sys && sys));
         }
         return list.OrderBy(p => p.Offset).ToList();
     }
@@ -197,6 +203,37 @@ public static class SystemInspector
     static ReadinessCheck CheckFirmware() => IsUefi()
         ? new("firmware", "UEFI firmware", CheckState.Ok)
         : new("firmware", "UEFI firmware", CheckState.Warning, "Legacy BIOS: restoring to a new disk is not supported");
+
+    // Windows starts from its own disk. Otherwise (Windows installed with several
+    // disks plugged in), removing the other disk stops Windows from starting and
+    // a full backup would not start on its own: warning, only C: can be backed
+    // up, "Repair startup…" on the home screen.
+    static ReadinessCheck CheckStartDisk(List<DiskInfo> disks)
+    {
+        const string title = "Windows starts from its own disk";
+        var win = disks.FirstOrDefault(d => d.HoldsWindows);
+        var sys = disks.FirstOrDefault(d => d.Partitions.Any(p => p.IsSystem));
+        if (win == null || sys == null)
+            return new("startdisk", title, CheckState.Unknown, "Could not tell which disk Windows starts from");
+        if (sys.Number == win.Number)
+            return new("startdisk", title, CheckState.Ok);
+        return new("startdisk", title, CheckState.Warning,
+            $"Starts from Disk {sys.Number} ({sys.FriendlyName}): see above");
+    }
+
+    // Offline disk: Windows puts a clone (same identifier as another disk)
+    // offline ("Collision"); FOG would stop too, two disks carrying the same
+    // identifier
+    static IEnumerable<ReadinessCheck> CheckOfflineDisks(List<DiskInfo> disks)
+    {
+        foreach (var d in disks.Where(d => d.IsOffline))
+            yield return d.OfflineReason == 4
+                ? new($"offline{d.Number}", $"Disk {d.Number} is offline", CheckState.Warning,
+                    $"{d.FriendlyName} has the same identifier as another disk (a copy of it): Windows ignores it, "
+                    + "and a backup or restore would stop. In Disk Management, right-click it and choose Online (Windows gives it a new identifier), or unplug it")
+                : new($"offline{d.Number}", $"Disk {d.Number} is offline", CheckState.Warning,
+                    $"{d.FriendlyName} is offline in Windows: its partitions are not read");
+    }
 
     // fogx cannot read an encrypted Windows
     static ReadinessCheck CheckBitLocker()

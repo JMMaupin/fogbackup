@@ -99,6 +99,31 @@ public partial class HomeView : UserControl
         }
     }
 
+    // Windows starts from another disk (0.11.7): the risk is explained, and a
+    // repair is offered when possible (UEFI, GPT, BitLocker off)
+    void RenderStartup()
+    {
+        var pc = state.Pc;
+        if (pc is not { StartsFromOtherDisk: true, WindowsDisk: { } w, SystemDisk: { } s })
+        {
+            StartupBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+        StartupBox.Visibility = Visibility.Visible;
+        var plan = StartupRepair.MakePlan(pc, out var refusal);
+        StartupText.Text = $"Windows is on Disk {w.Number} ({w.FriendlyName}) but starts from Disk {s.Number} ({s.FriendlyName}). "
+                           + $"If Disk {s.Number} is removed, replaced or wiped, this PC no longer starts. "
+                           + "Until this is repaired, only C: can be backed up."
+                           + (plan == null && refusal != null ? " " + refusal : "");
+        RepairButton.Visibility = plan != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void Repair_Click(object sender, RoutedEventArgs e)
+    {
+        if (state.Pc is { } pc && StartupRepair.MakePlan(pc, out _) is { } plan)
+            (Window.GetWindow(this) as MainWindow)?.Show(new RepairStartupView(state, navigate, plan));
+    }
+
     void TrustStart_Click(object sender, RoutedEventArgs e) =>
         (Window.GetWindow(this) as MainWindow)?.Show(new TrustView(state, navigate));
 
@@ -183,6 +208,7 @@ public partial class HomeView : UserControl
         PcLine.Text = $"{pc.ComputerName} · {model.Trim()} · {pc.OsName}";
         RenderOutcome();
         RenderTrust();
+        RenderStartup();
 
         // Last backup
         // Shrunk copies excluded: they are dated from their creation on the server
