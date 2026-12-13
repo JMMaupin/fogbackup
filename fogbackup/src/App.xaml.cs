@@ -131,6 +131,8 @@ public partial class App : Application
         SelfManaged = Installer.Enabled(e.Args);
         if (SelfManaged)
         {
+            // Update that has just happened: announced on the home screen (0.11.8)
+            UpdatedFrom = Installer.PreviousVersion(FogBackup.MainWindow.AppVersion);
             Installer.CleanupOld();
             if (!Installer.IsInstalled)
             {
@@ -157,6 +159,10 @@ public partial class App : Application
 
     // Exe installed in Program Files and kept up to date by itself (Installer, Updater)
     public static bool SelfManaged { get; private set; }
+
+    // Version before the update that has just happened (green banner on the
+    // home screen, until it is closed), otherwise null
+    public static string? UpdatedFrom { get; set; }
 
     // Windows dark theme (ThemeMode="System"): the status colours of
     // Styles.xaml, made for a light background, become hard to read. Same

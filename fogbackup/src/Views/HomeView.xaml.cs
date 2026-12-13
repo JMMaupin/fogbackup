@@ -146,6 +146,26 @@ public partial class HomeView : UserControl
         }
     }
 
+    // Update that has just happened (0.11.8): announced until OK is clicked
+    void RenderUpdated()
+    {
+        if (App.UpdatedFrom is not { } from)
+        {
+            UpdatedBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+        UpdatedBox.Visibility = Visibility.Visible;
+        UpdatedTitle.Text = $"FogBackup was updated to {MainWindow.AppVersion}";
+        UpdatedText.Text = $"It was {from}. The new version came from the FOG server “{state.Server.DisplayName}” "
+                           + "and was checked against the fingerprint the server publishes.";
+    }
+
+    void UpdatedOk_Click(object sender, RoutedEventArgs e)
+    {
+        App.UpdatedFrom = null;
+        RenderUpdated();
+    }
+
     void SetOutcome(string back, string fore, string glyph)
     {
         OutcomeBox.Background = (Brush)new BrushConverter().ConvertFromString(back)!;
@@ -206,6 +226,7 @@ public partial class HomeView : UserControl
         // "HP HP ProDesk": the model sometimes repeats the manufacturer's name
         var model = pc.Model.StartsWith(pc.Manufacturer, StringComparison.OrdinalIgnoreCase) ? pc.Model : $"{pc.Manufacturer} {pc.Model}";
         PcLine.Text = $"{pc.ComputerName} · {model.Trim()} · {pc.OsName}";
+        RenderUpdated();
         RenderOutcome();
         RenderTrust();
         RenderStartup();

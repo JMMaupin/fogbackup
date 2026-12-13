@@ -51,7 +51,7 @@ public sealed class RepairStartupView : UserControl
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Child = new StackPanel { Children = { title, sub, steps, detail, note, buttons } },
         };
-        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new Grid { Children = { card } } };
+        Content = new ScrollViewer { Style = (Style)Application.Current.FindResource("PageScroll"), Content = new Grid { Children = { card } } };
     }
 
     void AddRow(string id, string text)

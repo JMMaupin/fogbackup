@@ -45,7 +45,7 @@ public sealed class ActivityView : UserControl
         head.Children.Add(titles);
         root.Children.Add(Ui.Docked(head, Dock.Top));
         root.Children.Add(Ui.Docked(status, Dock.Bottom));
-        root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 12, 0, 0) });
+        root.Children.Add(new ScrollViewer { Content = content, Style = (Style)Application.Current.FindResource("PageScroll"), Margin = new Thickness(0, 12, 0, 0) });
         Content = root;
 
         Loaded += (_, _) =>

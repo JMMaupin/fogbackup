@@ -38,7 +38,7 @@ public sealed class TrashView : UserControl
         root.Children.Add(new Border
         {
             Style = (Style)FindResource("Card"), Padding = new Thickness(0), Margin = new Thickness(0, 12, 0, 0),
-            Child = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Child = new ScrollViewer { Content = rows, Style = (Style)Application.Current.FindResource("PageScroll") },
         });
         Content = root;
         Loaded += (_, _) =>

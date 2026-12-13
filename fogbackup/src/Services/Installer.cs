@@ -71,6 +71,27 @@ public static class Installer
         File.Move(newFile, Exe);
     }
 
+    // Version replaced by the update that has just happened, otherwise null.
+    // Read before CleanupOld: the old exe (.old) carries its version, and it
+    // only exists between the replacement and the next start. Also works for
+    // an update made by a version that does not report it (0.11.7); nothing is
+    // written to know it (0.11.8).
+    public static string? PreviousVersion(string current)
+    {
+        if (!Directory.Exists(Dir) || !Version.TryParse(current, out var now)) return null;
+        Version? best = null;
+        foreach (var f in Directory.EnumerateFiles(Dir, "FogBackup.exe.old*"))
+        {
+            try
+            {
+                var v = FileVersionInfo.GetVersionInfo(f).ProductVersion?.Split('+')[0];
+                if (Version.TryParse(v, out var x) && x < now && (best == null || x > best)) best = x;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return best?.ToString(best.Build < 0 ? 2 : 3);
+    }
+
     // At start: old exes (.old) and an interrupted download (.new)
     public static void CleanupOld(bool includeNew = true)
     {

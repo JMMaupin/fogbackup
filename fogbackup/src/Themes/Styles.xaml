@@ -16,6 +16,18 @@
         <Setter Property="Padding" Value="18,16" />
     </Style>
 
+    <!-- Scrolling screen: the Fluent theme's scroll bar sits OVER the content
+         (buttons and cards on the right edge underneath); a right margin,
+         only while the bar is shown, leaves room for it (0.11.8) -->
+    <Style x:Key="PageScroll" TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Style.Triggers>
+            <Trigger Property="ComputedVerticalScrollBarVisibility" Value="Visible">
+                <Setter Property="Padding" Value="0,0,16,0" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- Information banners -->
     <Style x:Key="WarnBanner" TargetType="Border">
         <Setter Property="Background" Value="#FFF4CE" />

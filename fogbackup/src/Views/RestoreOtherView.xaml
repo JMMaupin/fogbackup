@@ -19,7 +19,7 @@
             <TextBlock x:Name="Result" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" />
         </DockPanel>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+        <ScrollViewer Style="{StaticResource PageScroll}" Margin="0,16,0,0">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>

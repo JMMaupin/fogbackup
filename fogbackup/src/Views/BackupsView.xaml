@@ -17,7 +17,7 @@
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="13" TextWrapping="Wrap"
                    Text="Click a backup: its details open in a separate window. A backup is deleted one server at a time, and first goes to that server's trash for 30 days." Opacity="0.75" />
         <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Style="{StaticResource PageScroll}" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="Rows" />
             </ScrollViewer>
         </Border>

@@ -11,7 +11,7 @@
         </DockPanel>
         <TextBlock x:Name="ErrorText" DockPanel.Dock="Top" Margin="0,10,0,0" FontSize="13" TextWrapping="Wrap"
                    Foreground="{StaticResource FailBrush}" Visibility="Collapsed" />
-        <ScrollViewer Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Margin="0,16,0,0" Style="{StaticResource PageScroll}">
             <StackPanel x:Name="Cards" />
         </ScrollViewer>
     </DockPanel>

@@ -1,7 +1,7 @@
 <UserControl x:Class="FogBackup.Views.HomeView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer Style="{StaticResource PageScroll}">
         <StackPanel>
             <!-- Header -->
             <DockPanel>
@@ -14,6 +14,20 @@
                     <TextBlock x:Name="PcLine" FontSize="14" Opacity="0.75" Text="Reading this PC…" />
                 </StackPanel>
             </DockPanel>
+
+            <!-- Update that has just happened (0.11.8): without this banner,
+                 FogBackup restarted silently and left the user in doubt -->
+            <Border x:Name="UpdatedBox" Style="{StaticResource OkBanner}" Margin="0,16,0,0" Padding="14,10" Visibility="Collapsed">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" VerticalAlignment="Center" Content="OK" Padding="12,4" Margin="8,0,0,0"
+                            Click="UpdatedOk_Click" Style="{StaticResource BannerButton}" />
+                    <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE895;" FontSize="16" Margin="0,1,10,0" VerticalAlignment="Top" Foreground="#0F5D0F" />
+                    <StackPanel>
+                        <TextBlock x:Name="UpdatedTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" Foreground="#0F5D0F" />
+                        <TextBlock x:Name="UpdatedText" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="#0F5D0F" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
             <!-- Outcome of the last backup or restore (FOG task) -->
             <Border x:Name="OutcomeBox" Margin="0,16,0,0" CornerRadius="5" Padding="14,10" Visibility="Collapsed">

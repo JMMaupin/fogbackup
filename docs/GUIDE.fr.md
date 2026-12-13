@@ -201,7 +201,11 @@ identifiant), ou le débrancher.
    sur ce serveur est téléchargée, vérifiée et installée, puis FogBackup se
    relance. Jamais de retour à une version plus ancienne ; si le
    téléchargement échoue, « Update failed, this version stays » et la
-   version en place continue.
+   version en place continue. Depuis la 0.11.8, un bandeau vert le dit
+   ensuite sur l'accueil (« FogBackup was updated to … », ancienne version
+   et serveur d'origine), jusqu'au clic sur **OK**.
+
+   ![Accueil juste après une mise à jour](screenshots/home-updated.png)
 3. La première fois sur ce PC, FogBackup ajoute et choisit le serveur d'où
    il a été téléchargé, sous le nom que ce serveur annonce : un message
    **FOG server added** ouvre **Settings** (un FogBackup publié pour votre

@@ -52,6 +52,12 @@ static class DemoScreenshots
         await Scene(new("wifi", WifiOnly: true));
         await Shot("home-wifi-only");
 
+        // Just updated (0.11.8): green banner until OK
+        App.UpdatedFrom = "0.11.7";
+        await Scene(new("updated"));
+        await Shot("home-updated");
+        App.UpdatedFrom = null;
+
         // Windows starts from another disk (0.11.7): warning, C: only, Repair startup
         await Scene(new("startdisk", OtherStartDisk: true));
         await Shot("home-start-other-disk");

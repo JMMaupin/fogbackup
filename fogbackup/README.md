@@ -118,6 +118,12 @@ checked against that server's authority.
   renamed `.old`, deleted at the next start) and restarted. Never back to an
   older version; server unreachable: nothing changes. A failed download
   leaves the current version in place ("Update failed, this version stays").
+- **Announced update** (0.11.8; a silent restart left users in doubt): at
+  start, before deleting the `.old` exe, FogBackup reads its version
+  (`Installer.PreviousVersion`); older than its own → green banner on the
+  home screen until OK is clicked. Nothing is written to disk to know it,
+  and it works from an update made by 0.11.7, which passes no argument when
+  it restarts.
 - No installation nor update in Debug, in demo mode, with any command-line
   argument (see [Command-line options](#command-line-options-tool-modes)),
   nor for the exe of the repository's `publish/` folder.

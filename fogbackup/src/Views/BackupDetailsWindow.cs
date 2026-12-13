@@ -74,7 +74,7 @@ public sealed class BackupDetailsWindow : Window
                                   + "and can be put back until then.", 12, 0.75));
         foot.Children.Add(status);
         root.Children.Add(Ui.Docked(foot, Dock.Bottom));
-        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        root.Children.Add(new ScrollViewer { Content = body, Style = (Style)Application.Current.FindResource("PageScroll") });
         Content = root;
 
         watch = state.Catalog.Watch();

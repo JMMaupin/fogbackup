@@ -195,7 +195,11 @@ disk → **Online** (Windows gives it a new identifier), or unplug it.
    version published on that server is downloaded, checked and installed,
    and FogBackup restarts. It never goes back to an older version; if the
    download fails, "Update failed, this version stays" and the current
-   version carries on.
+   version carries on. Since 0.11.8, a green banner on the home screen then
+   says so ("FogBackup was updated to …", with the previous version and the
+   server it came from), until **OK** is clicked.
+
+   ![Home right after an update](screenshots/home-updated.png)
 3. The first time on this PC, FogBackup adds and selects the server it was
    downloaded from, under the name that server announces: a **FOG server
    added** message opens **Settings** (a FogBackup published for your
