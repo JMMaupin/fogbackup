@@ -301,6 +301,22 @@ next to FogBackup.exe).
   it starts from), BitLocker, FAT32 (files over 4 GB), ReFS and other file
   systems Linux cannot read, Storage Spaces, dynamic disk, not enough room,
   backup already there. A USB drive is offered first.
+- **Backup already there** (0.12.1): searched the way FogBackup Rescue
+  searches, **whatever the folder names**: a `d1.fogx` at the root or up to
+  3 folder levels down, identical byte for byte to the server's (it dates
+  the capture), with every file of the backup at the right size. The window
+  shows the folder found. Read only; system folders, links and `.partial`
+  skipped, 20,000 folders at most per drive. Copies can be moved or renamed
+  freely.
+- **"Local" column of Backups** (0.12.2): a green dot when a copy of the
+  backup is on a drive of the PC (same search, on every fixed and removable
+  drive, and `d1p<N>.img` of every included partition present, as Rescue
+  requires); a number next to it when there are several, folders in the
+  tooltip; **a click opens the folder in Explorer**. Searched when the
+  screen opens, on Refresh and at the end of a copy, never in the
+  background; the server's `d1.fogx` is asked only for a local copy that
+  looks like the backup (folder or manifest name, capture within 12 hours),
+  then kept in memory.
 - The "**-small**" copy (smaller disk) on the same server comes along, box
   ticked by default. If a newer backup of the PC exists, the window says
   so.
@@ -358,7 +374,7 @@ shown in context in the [user guide](../docs/GUIDE.md).
 | Back up | backup of this PC to the selected server, with "Include system partitions", optional data partitions (unticked by default) and a note; "Restart and back up", then "Restart now" once FOG is ready |
 | Restore | restore of this PC from one of its six most recent backups on the selected server (reduced copies excluded, list read again when the screen opens), with before / after comparison and confirmation; "Restart and restore" |
 | Restore another PC | restore prepared from any working PC: same disk, replaced or wiped disk, smaller disk (reduced copy made on the server by `fogx-shrink`), live progress; **New PC…** registers a PC the server does not know yet |
-| Backups | the backups of every server, one column per server (Stored, Backing up…, + Copy here, Copying, Copy failed, In trash), filter All / By PC / This PC, **Trash (N)**; a click opens the details window |
+| Backups | the backups of every server, one column per server (Stored, Backing up…, + Copy here, Copying, Copy failed, In trash), **Local** column (green dot: a copy on a drive of this PC, a click opens its folder), filter All / By PC / This PC, **Trash (N)**; a click opens the details window |
 | Backup details | separate window: one card per server with Restore this PC… / Restore…, + Copy here, Cancel copy, Retry, Discard, Move to trash…, Put back, Copy to drive… |
 | Copy to drive | choice of the drive of the PC to copy a backup to (drives that do not fit greyed out with the reason), with its "-small" copy; restored later without a server by FogBackup Rescue |
 | PCs | every PC known to every FOG server (merged by MAC address): operation in progress with live progress, outcome of the last one, Secure Boot trust, network boot profile, "Known to …", "Also named …", five most recent backups with a tag per server, "Restore this PC…" or "Restore this PC from another…" |

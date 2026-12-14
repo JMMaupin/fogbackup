@@ -78,6 +78,10 @@ public sealed class AppState : IDisposable
     DriveCopy? driveCopy;
     public DriveCopy DriveCopy => driveCopy ??= new DriveCopy();
 
+    // Copies of the backups on the drives of this PC (0.12.2, Local column of Backups)
+    LocalCopies? localCopies;
+    public LocalCopies LocalCopies => localCopies ??= new LocalCopies(this);
+
     public async Task RefreshAsync()
     {
         // Reads the PC off the UI thread (WMI is slow)

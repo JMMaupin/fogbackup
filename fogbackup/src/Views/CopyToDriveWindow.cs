@@ -20,6 +20,8 @@ public sealed class CopyToDriveWindow : Window
     readonly Button copy;
     IReadOnlyList<DriveTarget> targets = [];
     IReadOnlyList<ExportList> lists = [];
+    // Copies already there, per drive: image id → folder
+    IReadOnlyDictionary<char, IReadOnlyDictionary<int, string>> copiesOn = new Dictionary<char, IReadOnlyDictionary<int, string>>();
     DriveTarget? chosen;
 
     public static void Open(Window owner, AppState state, BackupEntry e, ServerProfile p)
@@ -117,7 +119,14 @@ public sealed class CopyToDriveWindow : Window
             var ids = new List<int> { entry.On(server)!.Image!.Id };
             if (small != null) ids.Add(small.On(server)!.Image!.Id);
             lists = await DriveCopy.PlanAsync(fog, ids);
+            var markers = await DriveCopy.MarkersAsync(fog, lists);
             targets = await read;
+            // Copies already put on the usable drives, under any folder name
+            // (same search as FogBackup Rescue)
+            var plan = lists;
+            copiesOn = await Task.Run(() => (IReadOnlyDictionary<char, IReadOnlyDictionary<int, string>>)targets
+                .Where(t => t.Refusal == null)
+                .ToDictionary(t => t.Letter, t => DriveCopy.FindCopies(t, plan, markers)));
             RenderDrives();
         }
         catch (Exception ex) when (ex is FogApiException or DriveCopyException or System.Net.Http.HttpRequestException
@@ -149,7 +158,10 @@ public sealed class CopyToDriveWindow : Window
         foreach (var t in targets)
         {
             var need = DriveCopy.BytesStillNeeded(t, want);
+            var found = copiesOn.TryGetValue(t.Letter, out var c)
+                ? want.Select(l => c.GetValueOrDefault(l.ImageId)).FirstOrDefault(d => d != null) : null;
             var why = t.Refusal
+                      ?? (found != null ? $"Already on this drive ({found})" : null)
                       ?? (want.Any(l => DriveCopy.AlreadyThere(t, l.Name)) ? $"Already on this drive ({DriveCopy.FolderName}\\{entry.Name})" : null)
                       ?? (t.Free < need + (64L << 20) ? $"Not enough room: {Ui.Gb(need)} needed, {Ui.Gb(t.Free)} free" : null);
             var radio = new RadioButton { GroupName = "drive", IsEnabled = why == null, Margin = new Thickness(0, 6, 0, 0), Tag = t };

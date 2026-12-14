@@ -193,6 +193,93 @@ public sealed class DriveCopy
     // Already on this drive? (final folder present)
     public static bool AlreadyThere(DriveTarget d, string name) => Directory.Exists(Path.Combine(d.Folder, name));
 
+    // d1.fogx of each backup, read on the server (a few hundred bytes): it
+    // identifies a capture (date, disk), whatever the name of the folder a copy
+    // was put in
+    public static async Task<IReadOnlyDictionary<int, byte[]>> MarkersAsync(FogClient fog, IEnumerable<ExportList> lists, CancellationToken ct = default)
+    {
+        var markers = new Dictionary<int, byte[]>();
+        if (Demo.On) return markers;
+        foreach (var l in lists)
+        {
+            using var resp = await fog.OpenExportFileAsync(l.ImageId, "d1.fogx", 0, ct);
+            markers[l.ImageId] = await resp.Content.ReadAsByteArrayAsync(ct);
+        }
+        return markers;
+    }
+
+    // Depth of the search, the same as FogBackup Rescue (find -maxdepth 4
+    // -name d1.fogx): a d1.fogx at the root or up to 3 folder levels down
+    const int SearchDepth = 3;
+    // Safety net: a data drive with a very deep tree is not walked entirely
+    const int SearchMaxFolders = 20000;
+
+    // Copies of these backups already on the drive, wherever they were put and
+    // whatever their folder names, as FogBackup Rescue finds them: a folder with
+    // the same d1.fogx as the server and every file of the backup at the right
+    // size. Key: image id, value: folder of the copy. Read only; system folders,
+    // links and unfinished copies (.partial) are skipped.
+    public static IReadOnlyDictionary<int, string> FindCopies(DriveTarget d, IReadOnlyList<ExportList> lists,
+                                                              IReadOnlyDictionary<int, byte[]> markers)
+    {
+        var found = new Dictionary<int, string>();
+        if (Demo.On || markers.Count == 0) return found;
+        var options = new System.IO.EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
+            RecurseSubdirectories = false,
+        };
+        var level = new List<string> { d.Root };
+        var seen = 0;
+        for (var depth = 0; depth <= SearchDepth && level.Count > 0 && found.Count < lists.Count; depth++)
+        {
+            var next = new List<string>();
+            foreach (var dir in level)
+            {
+                Match(dir);
+                if (depth == SearchDepth || seen >= SearchMaxFolders) continue;
+                try
+                {
+                    foreach (var sub in Directory.EnumerateDirectories(dir, "*", options))
+                    {
+                        var name = Path.GetFileName(sub);
+                        if (name.StartsWith('$') || name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase)) continue;
+                        next.Add(sub);
+                        if (++seen >= SearchMaxFolders) break;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            level = next;
+        }
+        return found;
+
+        void Match(string dir)
+        {
+            var meta = Path.Combine(dir, "d1.fogx");
+            FileInfo info;
+            try
+            {
+                info = new FileInfo(meta);
+                if (!info.Exists) return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+            foreach (var l in lists)
+            {
+                if (found.ContainsKey(l.ImageId) || !markers.TryGetValue(l.ImageId, out var marker) || info.Length != marker.Length) continue;
+                try
+                {
+                    if (!File.ReadAllBytes(meta).AsSpan().SequenceEqual(marker)) continue;
+                    if (l.Files.All(f => new FileInfo(Path.Combine(dir, f.Name)) is { Exists: true } fi && fi.Length == f.Bytes))
+                        found[l.ImageId] = dir;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+
     public DriveCopyJob Start(BackupEntry e, ServerProfile server, DriveTarget drive, IReadOnlyList<ExportList> lists)
     {
         if (Busy) throw new DriveCopyException("A copy to a drive is already running: one at a time");

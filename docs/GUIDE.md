@@ -672,7 +672,12 @@ prepared **before** leaving:
    Ventoy stick, BitLocker, FAT32, not enough space…). The copy for a smaller
    disk follows if it exists. Every file is read back from the drive and
    checked; the copy is followed in **Activity** and goes into `FogBackups\`
-   on the drive. An interrupted copy picks up where it stopped.
+   on the drive. An interrupted copy picks up where it stopped. Afterwards
+   the folder can be moved or renamed freely (up to 3 folder levels below
+   the root): FogBackup Rescue and FogBackup both find it by its content.
+   In **Backups**, the **Local** column puts a green dot next to every
+   backup that has a copy on a drive of the PC; a click on the dot opens its
+   folder.
 2. **FogBackup Rescue on a Ventoy stick**: `FogBackup_Rescue.iso`, taken from
    a server (`http://<server>/fogbackup/FogBackup_Rescue.iso`) and dropped
    into a folder of the stick (see [../rescue/README.md](../rescue/README.md)).

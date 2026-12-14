@@ -22,6 +22,7 @@ public partial class BackupsView : UserControl
     IDisposable? watch;
     string shown = "";
     bool busy;
+    bool localAsked;   // one search for local copies each time the screen opens
 
     public BackupsView(AppState state, Action<string> navigate)
     {
@@ -34,7 +35,9 @@ public partial class BackupsView : UserControl
             state.Catalog.Changed += Render;
             state.Catalog.Notice += OnNotice;
             state.Changed += Render;
+            state.LocalCopies.Changed += Render;
             BackupDetailsWindow.SelectionChanged += Render;
+            localAsked = false;
             Render();
         };
         Unloaded += (_, _) =>
@@ -43,6 +46,7 @@ public partial class BackupsView : UserControl
             state.Catalog.Changed -= Render;
             state.Catalog.Notice -= OnNotice;
             state.Changed -= Render;
+            state.LocalCopies.Changed -= Render;
             BackupDetailsWindow.SelectionChanged -= Render;
         };
     }
@@ -75,10 +79,17 @@ public partial class BackupsView : UserControl
             .OrderBy(p => p.Label, StringComparer.OrdinalIgnoreCase).ToList();
         if (filter == 1 && (pcFilter == null || !pcs.Any(p => p.Key.Equals(pcFilter, StringComparison.OrdinalIgnoreCase))))
             pcFilter = pcs.FirstOrDefault(p => cat.Entries.Any(e => e.IsThisPc && e.PcKey == p.Key))?.Key ?? pcs.FirstOrDefault()?.Key;
+        // Copies on the drives of the PC: searched once the backups are known
+        if (!localAsked && cat.LoadedAt != DateTime.MinValue)
+        {
+            localAsked = true;
+            state.LocalCopies.Scan();
+        }
+        var local = state.LocalCopies;
         var list = Filtered();
         var trashCount = servers.Sum(s => s.Trash.Items.Count);
 
-        var key = $"{filter}|{pcFilter}|{BackupDetailsWindow.SelectedName}|{state.Server.DisplayName}|{busy}|{trashCount}|"
+        var key = $"{filter}|{pcFilter}|{BackupDetailsWindow.SelectedName}|{state.Server.DisplayName}|{busy}|{trashCount}|L{local.Version}{local.Scanning}|"
                   + string.Join(";", servers.Select(s => $"{s.Profile.DisplayName}:{s.Online}"))
                   + string.Join(";", list.Select(e => e.Name + ":" + string.Join(",", e.Cells.Select(c => $"{c.State}{c.Copy?.Percent}{c.Copy?.State}"))));
         if (key == shown) return;
@@ -132,6 +143,8 @@ public partial class BackupsView : UserControl
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
         for (var i = 0; i < servers; i++)
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+        // Local: copies on the drives of this PC (0.12.2)
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
         return g;
     }
 
@@ -151,6 +164,10 @@ public partial class BackupsView : UserControl
             head.ToolTip = s.Online ? ServerProfile.HostOf(s.Profile.Url) : s.Error;
             Ui.Add(g, 2 + i, head);
         }
+        var localHead = Ui.Text(state.LocalCopies.Scanning ? "Local…" : "Local", 13, 0.7, bold: true, wrap: false);
+        localHead.ToolTip = "Copies on the drives of this PC (USB SSD, other disk), found the way FogBackup Rescue finds them, "
+                            + "whatever the folder names. Click a dot to open the folder.";
+        Ui.Add(g, 2 + servers.Count, localHead);
         return new Border
         {
             Child = g, BorderBrush = Ui.Res(this, "CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(0, 0, 0, 1),
@@ -172,6 +189,7 @@ public partial class BackupsView : UserControl
         Ui.Add(g, 1, Ui.Text(e.Size > 0 ? Ui.Gb(e.Size) : "", 14, wrap: false));
         for (var i = 0; i < servers.Count; i++)
             Ui.Add(g, 2 + i, Cell(e, e.On(servers[i].Profile)!, servers[i]));
+        if (LocalCell(e) is { } local) Ui.Add(g, 2 + servers.Count, local);
 
         var selected = e.Name.Equals(BackupDetailsWindow.SelectedName, StringComparison.OrdinalIgnoreCase);
         return new Border
@@ -222,6 +240,36 @@ public partial class BackupsView : UserControl
         }
     }
 
+    // Green dot: a copy of the backup on a drive of this PC; a click opens its
+    // folder in Explorer
+    FrameworkElement? LocalCell(BackupEntry e)
+    {
+        var folders = state.LocalCopies.Of(e.Name);
+        if (folders.Count == 0) return null;
+        var dot = new StackPanel { Orientation = Orientation.Horizontal };
+        dot.Children.Add(new System.Windows.Shapes.Ellipse
+        {
+            Width = 12, Height = 12, Fill = Ui.Res(this, "OkBrush"), VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (folders.Count > 1) dot.Children.Add(new TextBlock { Text = $" {folders.Count}", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        var link = Ui.Link(dot, () => OpenFolder(folders[0]), $"Open the copy of {e.Name} on this PC");
+        link.ToolTip = (folders.Count == 1 ? "Copy on this PC:\n" : $"{folders.Count} copies on this PC:\n")
+                       + string.Join("\n", folders) + "\nClick to open the folder.";
+        return link;
+    }
+
+    void OpenFolder(string folder)
+    {
+        if (Demo.On) return;
+        if (!System.IO.Directory.Exists(folder))
+        {
+            OnNotice($"{folder} is no longer there (drive unplugged, folder moved?). Looking again…", false);
+            state.LocalCopies.Scan();
+            return;
+        }
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+    }
+
     TextBlock Message(string text) => new()
     {
         Margin = new Thickness(18, 16, 18, 16), FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Text = text,
@@ -257,6 +305,7 @@ public partial class BackupsView : UserControl
     {
         RefreshButton.IsEnabled = false;
         await state.Catalog.RefreshAsync(full: true);
+        state.LocalCopies.Scan();
         RefreshButton.IsEnabled = true;
     }
 }

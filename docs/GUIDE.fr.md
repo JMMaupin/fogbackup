@@ -695,7 +695,12 @@ de partir :
    pour un disque plus petit suit, si elle existe. Chaque fichier est relu
    sur le lecteur et vérifié ; la copie se suit dans **Activity** et arrive
    dans `FogBackups\` sur le lecteur. Une copie interrompue reprend là où
-   elle s'était arrêtée.
+   elle s'était arrêtée. Ensuite, le dossier peut être déplacé ou renommé
+   librement (jusqu'à 3 niveaux de dossiers sous la racine) : FogBackup
+   Rescue comme FogBackup le retrouvent par son contenu. Dans **Backups**,
+   la colonne **Local** met une pastille verte en face de chaque sauvegarde
+   qui a une copie sur un lecteur du PC ; un clic sur la pastille ouvre son
+   dossier.
 2. **FogBackup Rescue sur une clé Ventoy** : `FogBackup_Rescue.iso`, à prendre
    sur un serveur (`http://<serveur>/fogbackup/FogBackup_Rescue.iso`) et à
    déposer dans un dossier de la clé (voir

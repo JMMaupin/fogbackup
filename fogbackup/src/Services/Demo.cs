@@ -117,6 +117,16 @@ public static class Demo
             "The Ventoy (Medicat) stick: the restore system cannot read backups on the stick it starts from"),
     ];
 
+    // Copies on the drives of the demo PC: the newest backup of this PC, on the
+    // travel SSD (Local column of Backups)
+    public static Dictionary<string, List<string>> LocalCopies(IReadOnlyList<BackupEntry> entries)
+    {
+        var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (entries.Where(e => e.IsThisPc && e.StoredSomewhere).OrderByDescending(e => e.Created).FirstOrDefault() is { } newest)
+            result[newest.Name] = [$@"E:\FogBackups\{newest.Name}"];
+        return result;
+    }
+
     // Client of one of the two made-up servers, chosen by its address
     public static FogClient Client(string? token, string? url = null)
     {
