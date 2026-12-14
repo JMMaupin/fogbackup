@@ -149,6 +149,26 @@ static class DemoScreenshots
                 details.Close();
             }
         }
+        // Copy to drive (0.12.0): choosing the drive, demo drives only
+        if (state.Catalog.Entries.FirstOrDefault(e => e.Name.StartsWith("office-pc-os-") && !e.Name.EndsWith("-small")
+                                                      && e.On(state.Server)?.State == Presence.Stored) is { } toCopy)
+        {
+            Views.BackupDetailsWindow.OffScreen = true;
+            var pick = new Views.CopyToDriveWindow(w, state, toCopy, state.Server);
+            pick.Show();
+            await Settle(2500);
+            MainWindow.SaveSnapshot(pick, Path.Combine(folder, "copy-to-drive.png"));
+            pick.Close();
+            // The same copy shown running in Activity (nothing is copied)
+            var drive = Demo.Drives()[0];
+            state.DriveCopy.ShowForDemo(new DriveCopyJob
+            {
+                Name = toCopy.Name, ImageIds = [toCopy.On(state.Server)!.Image!.Id], Names = [toCopy.Name],
+                Server = state.Server, Drive = drive, Started = DateTime.Now.AddMinutes(-3),
+                BytesTotal = toCopy.Size, BytesCopied = toCopy.Size * 62 / 100, BytesChecked = toCopy.Size * 40 / 100,
+                Step = "Copying d1p3.img", BytesPerSecond = 110_000_000,
+            });
+        }
         await Scene(new("pcs"), "pcs");
         await Settle(2500);
         await Shot("pcs");

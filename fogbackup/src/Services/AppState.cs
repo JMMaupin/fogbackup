@@ -74,6 +74,10 @@ public sealed class AppState : IDisposable
     Catalog? catalog;
     public Catalog Catalog => catalog ??= new Catalog(this);
 
+    // Copy of a backup to a drive of the PC (0.12.0, "Copy to drive…")
+    DriveCopy? driveCopy;
+    public DriveCopy DriveCopy => driveCopy ??= new DriveCopy();
+
     public async Task RefreshAsync()
     {
         // Reads the PC off the UI thread (WMI is slow)

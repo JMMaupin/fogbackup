@@ -681,6 +681,36 @@ sauvegarde **restaurée avec succès** une fois.
 
 Ne jamais effacer à la main un dossier du stockage des images.
 
+## Loin du serveur : restaurer sans serveur (FogBackup 0.12.0)
+
+Loin du serveur FOG, ou serveur en panne : la restauration se fait depuis un
+lecteur branché au PC, sans réseau. Il faut deux choses, préparées **avant**
+de partir :
+
+1. **La sauvegarde sur un lecteur** : un SSD USB (exFAT ou NTFS), ou un autre
+   disque interne du PC à restaurer (jamais celui de Windows). Dans la fiche
+   de la sauvegarde, **Copy to drive…** sur un serveur qui l'a, puis choisir
+   le lecteur. Les lecteurs qui ne conviennent pas sont grisés, avec la
+   raison (disque de Windows, clé Ventoy, BitLocker, FAT32, place…). La copie
+   pour un disque plus petit suit, si elle existe. Chaque fichier est relu
+   sur le lecteur et vérifié ; la copie se suit dans **Activity** et arrive
+   dans `FogBackups\` sur le lecteur. Une copie interrompue reprend là où
+   elle s'était arrêtée.
+2. **FogBackup Rescue sur une clé Ventoy** : `FogBackup_Rescue.iso`, à prendre
+   sur un serveur (`http://<serveur>/fogbackup/FogBackup_Rescue.iso`) et à
+   déposer dans un dossier de la clé (voir
+   [../rescue/README.md](../rescue/README.md), en anglais).
+
+![Copy to drive : choix du lecteur](screenshots/copy-to-drive.png)
+
+Pour restaurer : brancher la clé Ventoy **et** le lecteur de la sauvegarde,
+démarrer le PC sur la clé, choisir FogBackup Rescue (« Boot in normal mode »).
+Le menu liste les sauvegardes trouvées, la plus récente en tête ; il choisit
+le disque à restaurer (celui de la sauvegarde, sinon le seul disque vierge,
+sinon il demande), vérifie tous les fichiers avant d'écrire, et demande deux
+confirmations s'il faut effacer un disque. À la fin : Entrée, puis retirer les
+clés pendant le redémarrage. Secure Boot peut rester actif.
+
 ## Vérifier qu'une restauration a bien remplacé le disque C
 
 Le journal de Windows est sur C:, donc dans la sauvegarde :

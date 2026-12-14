@@ -101,6 +101,7 @@ public sealed class ServerData(ServerProfile profile)
     public TrashStatus Trash { get; set; } = TrashStatus.None;
     public IReadOnlyList<FogEvent> Events { get; set; } = [];
     public bool HasCopyService { get; set; }
+    public bool HasExportService { get; set; }      // fogx-export: Copy to drive (0.12.0)
     public DateTime FullAt { get; set; } = DateTime.MinValue;
 
     public const string NoKey = "No access key";
@@ -228,6 +229,7 @@ public sealed class Catalog : IDisposable
             d.Tasks = prev.Tasks;
             d.Events = prev.Events;
             d.HasCopyService = prev.HasCopyService;
+            d.HasExportService = prev.HasExportService;
             d.FullAt = prev.FullAt;
         }
         if (!Demo.On && (!p.HasToken || !p.HasRootCa))
@@ -253,10 +255,12 @@ public sealed class Catalog : IDisposable
                 var tasks = fog.ListTasksAsync(cts.Token);
                 var events = fog.GetEventsAsync(cts.Token);
                 var service = fog.HasCopyServiceAsync(cts.Token);
+                var export = fog.HasExportServiceAsync(cts.Token);
                 d.Hosts = await hosts;
                 d.Tasks = await tasks;
                 d.Events = await events;
                 d.HasCopyService = await service;
+                d.HasExportService = await export;
                 d.FullAt = DateTime.Now;
             }
             d.Online = true;
@@ -407,7 +411,8 @@ public sealed class Catalog : IDisposable
         Servers.Where(s => s.Online).Sum(s =>
             s.Active.Count(t => t.TypeId is FogClient.TaskCapture or FogClient.TaskDeploy)
             + s.Images.Count(i => i.CopyPending))
-        + pending.Count;
+        + pending.Count
+        + (state.DriveCopy.Busy ? 1 : 0);
 
     // Most recent backup of its PC on this server?
     public bool IsNewestOn(BackupEntry e, ServerProfile p) =>

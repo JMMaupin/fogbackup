@@ -286,6 +286,45 @@ server is not copied again: put it back instead.
   whereas in a backup the PC writes straight to the storage and compresses
   with its own processor.
 
+## Copying a backup to a drive of the PC (since 0.12.0)
+
+Goal: restore a PC **without a server** (travelling, server down). The
+backup is copied to a USB SSD, or to another internal disk of the PC to
+restore; it is then restored by starting from the Medicat stick, entry
+**FogBackup Rescue** ([../rescue/](../rescue/), ISO served by each server
+next to FogBackup.exe).
+
+- **Copy to drive…** in the card of each server that holds the backup
+  (details window); the window lists the drives of the PC, those that do
+  not fit greyed out with the reason: disk of Windows (or of its EFI
+  partition), Ventoy/Medicat stick (the rescue system cannot read the stick
+  it starts from), BitLocker, FAT32 (files over 4 GB), ReFS and other file
+  systems Linux cannot read, Storage Spaces, dynamic disk, not enough room,
+  backup already there. A USB drive is offered first.
+- The "**-small**" copy (smaller disk) on the same server comes along, box
+  ticked by default. If a newer backup of the PC exists, the window says
+  so.
+- Files served by **fogx-export** on the server (HTTPS, access key of the
+  profile; see [../fos-extension/README.md](../fos-extension/README.md)).
+  A server without fogx-export: the button is disabled and the screen says
+  why.
+- On the drive: `FogBackups\<name>.partial\` during the copy, renamed
+  `FogBackups\<name>\` once everything is checked; `d1.fogx` is written
+  last (Rescue ignores a folder without it). `fogbackup-copy.json`: server,
+  date, size and SHA-256 of each file.
+- **Verification**: each file is hashed while it is received, then **read
+  back from the drive without the Windows cache** (`FILE_FLAG_NO_BUFFERING`)
+  and compared. **Nothing is overwritten** (final folder already there:
+  refused).
+- **Resume**: on a network cut the copy resumes at the exact byte
+  (`Range`), 5 tries; a stream silent for 60 s counts as a cut. Copy
+  cancelled or failed: the files already checked stay in `.partial` and are
+  reused next time.
+- Followed in **Activity** (step, %, time left, Cancel) and in the details
+  window; outcome in "Recent" (in memory, nothing written on the PC). One
+  copy at a time; no sleep during the copy; closing FogBackup asks for
+  confirmation; no automatic update during a copy.
+
 ## FOG server side
 
 Each server used by FogBackup needs FOG 1.6 with the API enabled, a user
@@ -320,9 +359,10 @@ shown in context in the [user guide](../docs/GUIDE.md).
 | Restore | restore of this PC from one of its six most recent backups on the selected server (reduced copies excluded, list read again when the screen opens), with before / after comparison and confirmation; "Restart and restore" |
 | Restore another PC | restore prepared from any working PC: same disk, replaced or wiped disk, smaller disk (reduced copy made on the server by `fogx-shrink`), live progress; **New PC…** registers a PC the server does not know yet |
 | Backups | the backups of every server, one column per server (Stored, Backing up…, + Copy here, Copying, Copy failed, In trash), filter All / By PC / This PC, **Trash (N)**; a click opens the details window |
-| Backup details | separate window: one card per server with Restore this PC… / Restore…, + Copy here, Cancel copy, Retry, Discard, Move to trash…, Put back |
+| Backup details | separate window: one card per server with Restore this PC… / Restore…, + Copy here, Cancel copy, Retry, Discard, Move to trash…, Put back, Copy to drive… |
+| Copy to drive | choice of the drive of the PC to copy a backup to (drives that do not fit greyed out with the reason), with its "-small" copy; restored later without a server by FogBackup Rescue |
 | PCs | every PC known to every FOG server (merged by MAC address): operation in progress with live progress, outcome of the last one, Secure Boot trust, network boot profile, "Known to …", "Also named …", five most recent backups with a tag per server, "Restore this PC…" or "Restore this PC from another…" |
-| Activity | In progress (Cancel), Needs attention (failed copies: Retry, Discard), Recent, on every server; menu badge with the count; **Trash (N)** |
+| Activity | In progress (Cancel), Needs attention (failed copies: Retry, Discard), Recent, on every server and for copies to a drive of this PC; menu badge with the count; **Trash (N)** |
 | Trash | the trash of each server, filter by server: days left, Put back, Delete now… |
 | Settings | FOG servers (Add server, Remove), name, address, certificate authority (Get from server, Choose file…, Use built-in) with its fingerprint, access key, Test connection with "Network start on this server"; About |
 | About | description, author, links to the source code and to the guide |

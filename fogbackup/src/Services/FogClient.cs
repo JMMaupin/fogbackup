@@ -88,6 +88,13 @@ public sealed record FogStorageNode(string Name, string Ip, string Path);
 public sealed record CopyStatus(string State, string Step, int Percent, string Message, long BytesTotal, long BytesDone,
                                 int? EtaSeconds, DateTime? Updated);
 
+// Files of a backup served by fogx-export (Copy to drive, 0.12.0)
+public sealed record ExportFile(string Name, long Bytes);
+public sealed record ExportList(int ImageId, string Name, string Path, IReadOnlyList<ExportFile> Files)
+{
+    public long Bytes => Files.Sum(f => f.Bytes);
+}
+
 // FOG task. Percent: progress of the partition being written (partclone starts
 // again from zero for each partition). TimeRemaining in hh:mm:ss format.
 public sealed record FogTask(int Id, int HostId, int TypeId, int StateId, string Name, double Percent,
@@ -115,6 +122,7 @@ public sealed class FogClient : IDisposable
 
     readonly HttpClient http;
     readonly HttpClient plain;   // same HTTPS validation, without the access key
+    readonly HttpClient download; // with the key, no overall timeout: files from fogx-export
 
     public FogClient(Uri server, string? token, X509Certificate2 rootCa)
     {
@@ -127,7 +135,7 @@ public sealed class FogClient : IDisposable
             },
             ConnectTimeout = TimeSpan.FromSeconds(8),
         };
-        (http, plain) = Clients(server, token, handler);
+        (http, plain, download) = Clients(server, token, handler);
     }
 
     // HTTPS client without a key, same check as the API (the server's authority):
@@ -145,16 +153,22 @@ public sealed class FogClient : IDisposable
 
     // Demo mode: the FOG server is answered in memory (Demo)
     public FogClient(Uri server, string? token, HttpMessageHandler handler) =>
-        (http, plain) = Clients(server, token, handler);
+        (http, plain, download) = Clients(server, token, handler);
 
-    static (HttpClient Http, HttpClient Plain) Clients(Uri server, string? token, HttpMessageHandler handler)
+    static (HttpClient Http, HttpClient Plain, HttpClient Download) Clients(Uri server, string? token, HttpMessageHandler handler)
     {
         var http = new HttpClient(handler) { BaseAddress = new Uri(server.ToString().TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
         var plain = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
+        // A 20 GB file takes several minutes: the caller (DriveCopy) watches
+        // for a silent stream, instead of an overall timeout
+        var download = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (!string.IsNullOrWhiteSpace(token))
+        {
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
-        return (http, plain);
+            download.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+        }
+        return (http, plain, download);
     }
 
     // Chain server → "FOG Web CA" → project root; no revocation check (FOG
@@ -177,6 +191,7 @@ public sealed class FogClient : IDisposable
 
     public void Dispose()
     {
+        download.Dispose();
         plain.Dispose();
         http.Dispose();
     }
@@ -362,6 +377,55 @@ public sealed class FogClient : IDisposable
     // Is fogx-copy installed on this server? (sign of life copy-service.json)
     public async Task<bool> HasCopyServiceAsync(CancellationToken ct = default) =>
         await GetStatusFileAsync("copy-service.json", ct) != null;
+
+    // ------------------------------------------------------------ fogx-export
+
+    // Is fogx-export installed on this server? (answers without the key)
+    public async Task<bool> HasExportServiceAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await plain.GetAsync(new Uri(http.BaseAddress!, "/fogx-export/"), ct);
+            if (!resp.IsSuccessStatusCode) return false;
+            return TryParse(await resp.Content.ReadAsStringAsync(ct))?["service"]?.ToString() == "fogx-export";
+        }
+        catch (HttpRequestException) { return false; }
+    }
+
+    // Files of a backup on the storage of this server
+    public async Task<ExportList> GetExportListAsync(int imageId, CancellationToken ct = default)
+    {
+        var o = await SendAsync(HttpMethod.Get, new Uri(http.BaseAddress!, $"/fogx-export/?image={imageId}").ToString(), null, ct)
+                ?? throw new FogApiException("The server sent no list of files");
+        var files = o["files"]?.AsArray().OfType<JsonNode>()
+                        .Select(f => new ExportFile(Str(f["name"]), Long(f["bytes"]))).ToList() ?? [];
+        return new ExportList(imageId, Str(o["name"]), Str(o["path"]), files);
+    }
+
+    // One file of a backup, from byte "from" on (resume); the caller reads
+    // the stream, then disposes of the response
+    public async Task<HttpResponseMessage> OpenExportFileAsync(int imageId, string file, long from, CancellationToken ct)
+    {
+        var uri = new Uri(http.BaseAddress!, $"/fogx-export/?image={imageId}&file={Uri.EscapeDataString(file)}");
+        var req = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (from > 0) req.Headers.Range = new RangeHeaderValue(from, null);
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await download.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
+        {
+            throw new FogApiException("The server's certificate does not match the authority saved for this server");
+        }
+        if (resp.IsSuccessStatusCode && (from == 0 || resp.StatusCode == HttpStatusCode.PartialContent)) return resp;
+        using (resp)
+        {
+            var detail = TryParse(await resp.Content.ReadAsStringAsync(ct))?["error"]?.ToString();
+            throw new FogApiException($"The server refused {file} ({(int)resp.StatusCode})" + (detail is { Length: > 0 } ? $": {detail}" : ""),
+                                      resp.StatusCode);
+        }
+    }
 
     // Removes an image created by FogBackup that stayed empty (later step failed,
     // backup cancelled). FOG's API only deletes the record: it detaches the

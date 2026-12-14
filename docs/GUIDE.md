@@ -659,6 +659,34 @@ been **restored successfully** once.
 
 Never delete a folder of the image storage by hand.
 
+## Away from the server: restore without a server (FogBackup 0.12.0)
+
+Away from the FOG server, or with the server down, the restore runs from a
+drive plugged into the PC, without any network. Two things are needed,
+prepared **before** leaving:
+
+1. **The backup on a drive**: a USB SSD (exFAT or NTFS), or another internal
+   disk of the PC to restore (never the Windows disk). In the details of the
+   backup, **Copy to drive…** on a server that has it, then choose the drive.
+   Drives that do not fit are greyed out, with the reason (Windows disk,
+   Ventoy stick, BitLocker, FAT32, not enough space…). The copy for a smaller
+   disk follows if it exists. Every file is read back from the drive and
+   checked; the copy is followed in **Activity** and goes into `FogBackups\`
+   on the drive. An interrupted copy picks up where it stopped.
+2. **FogBackup Rescue on a Ventoy stick**: `FogBackup_Rescue.iso`, taken from
+   a server (`http://<server>/fogbackup/FogBackup_Rescue.iso`) and dropped
+   into a folder of the stick (see [../rescue/README.md](../rescue/README.md)).
+
+![Copy to drive: choice of the drive](screenshots/copy-to-drive.png)
+
+To restore: plug in the Ventoy stick **and** the drive with the backup, start
+the PC from the stick and choose FogBackup Rescue ("Boot in normal mode").
+The menu lists the backups found, the latest first; it picks the disk to
+restore (the one of the backup, else the only blank disk, else it asks),
+checks every file before writing, and asks twice before erasing a disk. At
+the end: Enter, then remove the sticks while the PC restarts. Secure Boot can
+stay on.
+
 ## Check that a restore really replaced drive C
 
 The Windows log is on C:, hence in the backup:

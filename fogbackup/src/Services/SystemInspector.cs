@@ -195,7 +195,8 @@ public static class SystemInspector
 
     static string BusName(ushort bus) => bus switch
     {
-        7 => "USB", 11 => "SATA", 17 => "NVMe", 8 => "RAID", 10 => "SAS", 3 => "ATA", _ => "Disk",
+        7 => "USB", 11 => "SATA", 17 => "NVMe", 8 => "RAID", 10 => "SAS", 3 => "ATA",
+        16 => "Storage Spaces", 14 or 15 => "Virtual", 12 => "SD", _ => "Disk",
     };
 
     // ------------------------------------------------------------ checks

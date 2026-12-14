@@ -47,6 +47,10 @@ and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
   another** (the receiving server reads every file back and compares it with
   the original), and deletes a backup one server at a time through a
   **30-day trash** kept on that server.
+- **Restore without a server** (FogBackup 0.12.0): **Copy to drive…** puts a
+  backup on a USB SSD or another internal disk of the PC, every file read
+  back and checked; **FogBackup Rescue**, a small ISO started from a Ventoy
+  stick, restores it offline, Secure Boot on (see [rescue/](rescue/)).
 - **Leaves the other PCs alone**: the FOG server answers the network boot
   only of the PCs that have a task on it (PXE filter). Every other PC starts
   from its disk as usual, and several FOG servers can share one LAN.
@@ -129,7 +133,7 @@ PC and two servers, nothing changed on the PC; see
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
 Secure Boot on), and with two FOG servers on one LAN (copies, trash, PXE
-filter). FogBackup 0.11.8. The Hyper-V installation variant is documented but
+filter), and offline restores from a USB SSD with FogBackup Rescue. FogBackup 0.12.0. The Hyper-V installation variant is documented but
 has not been tested end to end yet.
 
 ## License

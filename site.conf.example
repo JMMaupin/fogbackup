@@ -52,6 +52,13 @@ IMAGES_DIR=/images
 # nfs only: the NAS export, "address:/path", for example
 # 192.0.2.20:/path/to/fog-images.
 NFS_EXPORT=
+# nfs only, optional: the same share through another address of the NAS, used
+# by fogx-export (FogBackup "Copy to drive…") to read the backups. Empty: the
+# same as NFS_EXPORT. When the FOG server is a VM on that NAS and the NAS has
+# several network ports, use the address of the port the VM is bridged to:
+# the reads then stay inside the NAS instead of going out on one port, through
+# the switch and back in on the other (capped at the speed of one link).
+NFS_EXPORT_READ=
 
 # ---------------------------------------------------------------- FogBackup
 # Optional: FOG's root certificate authority, embedded in FogBackup.exe for this

@@ -1,0 +1,12 @@
+# fogx-export: mounts the backups share on the first read by FogBackup
+# ("Copy to drive…") and unmounts it after 2 minutes without use. When idle,
+# nothing is mounted and nothing runs.
+[Unit]
+Description=Mount the FOG backups on first read (fogx-export)
+
+[Automount]
+Where=/run/fogx/export
+TimeoutIdleSec=120
+
+[Install]
+WantedBy=multi-user.target

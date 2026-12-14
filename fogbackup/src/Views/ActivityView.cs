@@ -53,6 +53,7 @@ public sealed class ActivityView : UserControl
             watch = state.Catalog.Watch();
             state.Catalog.Changed += Render;
             state.Catalog.Notice += OnNotice;
+            state.DriveCopy.Changed += Render;
             Render();
         };
         Unloaded += (_, _) =>
@@ -60,6 +61,7 @@ public sealed class ActivityView : UserControl
             watch?.Dispose();
             state.Catalog.Changed -= Render;
             state.Catalog.Notice -= OnNotice;
+            state.DriveCopy.Changed -= Render;
         };
     }
 
@@ -131,6 +133,18 @@ public sealed class ActivityView : UserControl
                 all.Add((a.Time, where, a.Action, a.Name, new(a.Time, a.Action == "put_back" ? "ok" : "trash", title, detail)));
             }
         }
+        // Copies to a drive of this PC since FogBackup started
+        foreach (var j in state.DriveCopy.Recent)
+        {
+            var (kind, title) = j.State switch
+            {
+                DriveCopyState.Done => ("ok", $"Copied to {j.Drive.DisplayName} · {j.Name}"),
+                DriveCopyState.Cancelled => ("cancelled", $"Copy to {j.Drive.DisplayName} cancelled · {j.Name}"),
+                _ => ("failed", $"Copy to {j.Drive.DisplayName} failed · {j.Name}"),
+            };
+            all.Add((j.Finished, "this PC", "drive" + j.Started.Ticks, j.Name,
+                     new(j.Finished, kind, title, $"From {j.Server.DisplayName} · {j.Message}")));
+        }
         // The same event repeated (older relay) is shown only once
         return all.OrderByDescending(x => x.Time ?? DateTime.MinValue)
                   .DistinctBy(x => (x.Server, x.Kind, x.Key))
@@ -145,7 +159,8 @@ public sealed class ActivityView : UserControl
         var running = InProgress();
         var failed = Failed();
         var recent = Recent();
-        var key = $"{busy}|{cat.Servers.Sum(s => s.Trash.Items.Count)}|"
+        var job = state.DriveCopy.Current;
+        var key = $"{busy}|{job?.State}{job?.Percent}{job?.Step}{job?.EtaSeconds / 60}|{cat.Servers.Sum(s => s.Trash.Items.Count)}|"
                   + string.Join(";", cat.Servers.Select(s => $"{s.Profile.DisplayName}{s.Online}"))
                   + string.Join(";", running.Select(r => $"{r.Task?.Id}{r.Task?.StateId}{r.Task?.Percent:0}{r.Task?.DataCopied}{r.Copy?.Id}{r.CopyStatus?.Percent}{r.CopyStatus?.Step}{r.Pending}{r.Entry?.Name}"))
                   + string.Join(";", failed.Select(f => f.Copy.Id)) + string.Join(";", recent.Select(r => r.Title + r.Time));
@@ -159,9 +174,9 @@ public sealed class ActivityView : UserControl
 
         content.Children.Clear();
         content.Children.Add(Section("In progress"));
-        content.Children.Add(Card(running.Count == 0
-            ? [Empty("Nothing in progress on the servers.")]
-            : running.Select(RunningRow).ToList()));
+        var rows = running.Select(RunningRow).ToList();
+        if (job is { IsRunning: true }) rows.Insert(0, DriveRow(job));
+        content.Children.Add(Card(rows.Count == 0 ? [Empty("Nothing in progress on the servers.")] : rows));
         if (failed.Count > 0)
         {
             content.Children.Add(Section("Needs attention"));
@@ -262,6 +277,31 @@ public sealed class ActivityView : UserControl
         var cancelTask = Ui.Button("Cancel", () => Run(() => ConfirmCancelTaskAsync(r.Server, t, host)));
         return Row(glyph, blue, title, begun ? $"{t.Percent:0} %{(remaining.Length > 0 ? " · " + remaining : "")}" : "",
             $"{route}{(image.Length > 0 ? " · " + image : "")} · {step}", bar2, [cancelTask]);
+    }
+
+    // " · about 12 min left", empty without an estimate
+    public static string Left(int? eta) =>
+        eta is int s && s > 0 ? s < 60 ? " · less than a minute left" : $" · about {Math.Ceiling(s / 60.0):0} min left" : "";
+
+    // Copy of a backup to a drive of this PC (Copy to drive, 0.12.0)
+    FrameworkElement DriveRow(DriveCopyJob j)
+    {
+        var blue = Ui.Res(this, "WindowsBrush");
+        var bar = new ProgressBar { Height = 5, Maximum = 100, Value = j.Percent, Margin = new Thickness(0, 6, 0, 0), Foreground = blue };
+        var cancel = Ui.Button("Cancel", () => ConfirmCancelDrive(j));
+        return Row(GlyphDrive, blue, $"Copy to drive · {j.Name}", $"{j.Percent} %{Left(j.EtaSeconds)}",
+            $"{j.Server.DisplayName} → {j.Drive.DisplayName} · {j.Step}", bar, [cancel]);
+    }
+
+    const string GlyphDrive = "\uEDA2";
+
+    void ConfirmCancelDrive(DriveCopyJob j)
+    {
+        if (MessageBox.Show(Owner!, $"Stop the copy of {j.Name} to {j.Drive.DisplayName}?\n\nThe files already checked stay in "
+                                    + $"{DriveCopy.FolderName}\\{j.Name}.partial and are reused if you copy it again. The backup on the server is not touched.",
+                "Stop the copy", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        state.DriveCopy.Cancel();
     }
 
     FrameworkElement FailedRow(ServerData s, BackupEntry e, FogImage copy, CopyStatus? st)

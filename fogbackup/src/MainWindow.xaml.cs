@@ -30,6 +30,18 @@ public partial class MainWindow : Window
         BackupDetailsWindow.RestoreFrom = RestoreFromAsync;
         // Activity badge: operations in progress on all servers (0.11.0)
         state.Catalog.Changed += UpdateActivityBadge;
+        state.DriveCopy.Changed += UpdateActivityBadge;
+        // Copy to a drive running (0.12.0): closing stops it, so ask first;
+        // the files already checked stay for a later resume
+        Closing += (_, e) =>
+        {
+            if (Demo.On || !state.DriveCopy.Busy || state.DriveCopy.Current is not { } j) return;
+            var stop = MessageBox.Show(this, $"A copy to {j.Drive.DisplayName} is running ({j.Percent} %).\n\nClose FogBackup and stop it? "
+                                             + "The files already checked stay on the drive and are reused if you copy this backup again.",
+                "Copy to drive running", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (stop == MessageBoxResult.Yes) state.DriveCopy.Cancel();
+            else e.Cancel = true;
+        };
         Loaded += async (_, _) =>
         {
             Navigate("home");
@@ -186,6 +198,8 @@ public partial class MainWindow : Window
     async Task<bool> UpdateFromServerAsync()
     {
         if (!App.SelfManaged || !Installer.IsInstalled) return false;
+        // A copy to a drive is running on this PC: a restart would stop it
+        if (state.DriveCopy.Busy) return false;
         var server = state.Server;
         Updater.Offer? offer;
         try

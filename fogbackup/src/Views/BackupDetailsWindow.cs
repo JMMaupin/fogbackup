@@ -80,11 +80,13 @@ public sealed class BackupDetailsWindow : Window
         watch = state.Catalog.Watch();
         state.Catalog.Changed += Render;
         state.Catalog.Notice += OnNotice;
+        state.DriveCopy.Changed += Render;
         LocationChanged += (_, _) => lastPosition = new Point(Left, Top);
         Closed += (_, _) =>
         {
             state.Catalog.Changed -= Render;
             state.Catalog.Notice -= OnNotice;
+            state.DriveCopy.Changed -= Render;
             watch.Dispose();
             current = null;
             SelectionChanged?.Invoke();
@@ -145,6 +147,7 @@ public sealed class BackupDetailsWindow : Window
             Text = e.Name, FontFamily = new FontFamily("Consolas"), FontSize = 12, Opacity = 0.75,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 14),
         });
+        if (DriveCopyBox(e) is { } drive) body.Children.Add(drive);
         body.Children.Add(Ui.Text("On each server", 13, bold: true));
         foreach (var cell in e.Cells)
             body.Children.Add(ServerCard(e, cell));
@@ -173,8 +176,15 @@ public sealed class BackupDetailsWindow : Window
                 var trash = Ui.Button("Move to trash…", () => Run(() => ConfirmTrashAsync(e, p)));
                 trash.IsEnabled = blocker == null && !busy;
                 actions.Children.Add(trash);
+                // Copy to a drive of the PC, to restore without a server (0.12.0)
+                var toDrive = Ui.Button("Copy to drive…", () => CopyToDriveWindow.Open(this, state, e, p),
+                    tip: "Copy this backup to a USB SSD or another disk of this PC, to restore it without a server (FogBackup Rescue)");
+                toDrive.IsEnabled = !busy && data?.HasExportService == true && !state.DriveCopy.Busy;
+                actions.Children.Add(toDrive);
                 card.Children.Add(actions);
                 if (blocker != null) card.Children.Add(Why(blocker));
+                if (data is { Online: true, HasExportService: false })
+                    card.Children.Add(Note($"Copy to drive: update fogx on {p.DisplayName} first (fogx-export)."));
                 break;
             case Presence.Missing:
                 var source = e.Cells.FirstOrDefault(x => x.Server == state.Server && x.State == Presence.Stored)
@@ -221,6 +231,43 @@ public sealed class BackupDetailsWindow : Window
         {
             Child = card, BorderBrush = Ui.Res(this, "CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 8, 0, 0),
+        };
+    }
+
+    // Copy of this backup to a drive of the PC: running, or its last outcome
+    FrameworkElement? DriveCopyBox(BackupEntry e)
+    {
+        var job = state.DriveCopy.Current is { } c && c.Names.Contains(e.Name, StringComparer.OrdinalIgnoreCase) ? c : null;
+        if (job == null) return null;
+        var box = new StackPanel();
+        var title = job.State switch
+        {
+            DriveCopyState.Running => $"Copying to {job.Drive.DisplayName}",
+            DriveCopyState.Done => $"Copied to {job.Drive.DisplayName}",
+            DriveCopyState.Cancelled => $"Copy to {job.Drive.DisplayName} cancelled",
+            _ => $"Copy to {job.Drive.DisplayName} failed",
+        };
+        var color = job.State switch
+        {
+            DriveCopyState.Running => Ui.Res(this, "WindowsBrush"),
+            DriveCopyState.Done => Ui.Res(this, "OkBrush"),
+            _ => Ui.Res(this, "WarnBrush"),
+        };
+        box.Children.Add(Ui.Colored(title, color, 14, bold: true));
+        if (job.IsRunning)
+        {
+            box.Children.Add(Ui.Text($"{job.Percent} % · {job.Step}{ActivityView.Left(job.EtaSeconds)}", 12, 0.85));
+            box.Children.Add(new ProgressBar { Height = 6, Maximum = 100, Value = job.Percent, Margin = new Thickness(0, 5, 0, 0), Foreground = color });
+            var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            actions.Children.Add(Ui.Button("Cancel copy", () => state.DriveCopy.Cancel()));
+            box.Children.Add(actions);
+        }
+        else box.Children.Add(Ui.Text(job.Message, 12, 0.85));
+        box.Children.Add(Ui.Text(job.Where, 12, 0.7));
+        return new Border
+        {
+            Child = box, BorderBrush = color, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 14),
         };
     }
 

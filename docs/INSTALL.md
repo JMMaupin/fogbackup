@@ -56,7 +56,10 @@ this procedure. Please report what you find.
 | Windows application | **FogBackup**, published by the FOG server on the LAN |
 
 Sizing of the reference VM: 2 vCPU, 4 GB of RAM, 32 GB system disk (FOG
-itself used about 4 GB of it). A Windows backup without data partitions was
+itself used about 4 GB of it). Whatever the hypervisor, give the VM the
+host's CPU features (Hyper-V does by default; on KVM-based NAS such as
+TrueNAS, "Host Passthrough"): without AES-NI, HTTPS downloads from the
+server are limited by encryption. A Windows backup without data partitions was
 13 GB compressed on a test PC.
 
 ## 2. Network requirements
@@ -430,7 +433,13 @@ example), the **Add** buttons of the steps below are locked.
      web console any more, the display is **VNC**, read with a separate
      VNC client at `<NAS address>:5900`. Bind: the NAS's address; a
      display **password is required, 8 characters at most**;
-   - **CPU And Memory**: 2 virtual CPUs, 4 GiB;
+   - **CPU And Memory**: 2 virtual CPUs, 4 GiB, **CPU Mode: Host
+     Passthrough**. The default custom model is a generic QEMU CPU without
+     AES-NI: HTTPS is then encrypted in software, about 100 MB/s on one
+     core, and FogBackup's **Copy to drive…** stays near half of a gigabit
+     link. With Host Passthrough the VM sees the real CPU (AES-NI, AVX2) and
+     a copy fills the link. To change it later: stop the VM (**Stop**, not
+     Power Off), edit, start it again;
    - **Disks**: create a new zvol of 32 GiB; the disk type is **AHCI by
      default: choose VirtIO**;
    - **Network Interface**: VirtIO (the default), attached to **`br0`**;
@@ -596,6 +605,7 @@ storage** values:
 | `STORAGE` | `local` or `nfs` | images on a disk of the server, or on a NAS share |
 | `IMAGES_DIR` | `/images` | where FOG's images are, seen from the server |
 | `NFS_EXPORT` | `192.0.2.20:/path/to/fog-images` | `nfs` only: the NAS export |
+| `NFS_EXPORT_READ` | `192.0.2.21:/path/to/fog-images` | `nfs` only, optional: the same share through another address of the NAS, read by `fogx-export` (Copy to drive). For a FOG VM on a NAS with several network ports: the address of the port the VM is bridged to, so that the reads stay inside the NAS (through the other port they go out, through the switch and back in, capped at one link: 117 MB/s measured, against 346 MB/s inside) |
 
 The other values are read on the development PC by `publish-vm.sh`
 ([section 9.3](#93-publish-fogbackup-on-the-fog-server)):
@@ -628,6 +638,10 @@ there; otherwise it stops and names the packages to install, for example:
 ```sh
 sudo apt install dnsmasq mariadb-client python3 xz-utils cpio nfs-common
 ```
+
+Recommended as well: `libapache2-mod-xsendfile`. With it, Apache sends the
+files of a backup itself for FogBackup's **Copy to drive…** (`fogx-export`);
+without it, `install.sh` warns and the PHP page sends them, more slowly.
 
 (`nfs-common` is required for `STORAGE=nfs`: `install.sh`, `fogx-shrink` and
 `fogx-trash` mount the NAS share. With `STORAGE=local` it is still needed

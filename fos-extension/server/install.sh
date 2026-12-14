@@ -18,6 +18,11 @@
 #   /usr/local/bin/fogx-fingerprint       fogx-fingerprint.sh (any user)
 #   /etc/systemd/system/                  the fogx-*.service and fogx-*.timer units
 #   /etc/apache2/conf-available/fogx-access-log.conf  access log without the /fogx-status/ reads
+#   /var/www/html/fogx-export/index.php  fogx-export.php: backup files for FogBackup's
+#                                         "Copy to drive…" (HTTPS, FOG access key)
+#   /etc/apache2/conf-available/fogx-export.conf  files sent by Apache (mod_xsendfile)
+#   /etc/systemd/system/run-fogx-export.{mount,automount}  storage mounted read only on
+#                                         /run/fogx/export on first read, unmounted when idle
 #   FOG services FogBackup does not use   stopped and disabled (see UNUSED_FOG_SERVICES)
 #   timesyncd, phpsessionclean, cron.d/php  quiet when idle (drop-ins, diversion)
 #   /etc/dnsmasq.d/fog-proxy.conf         rendered from fog-proxy.conf.in
@@ -101,7 +106,7 @@ done
 say "Reading $SITE_CONF"
 # Only the values used on the FOG server are kept; values already in the
 # environment must not stand in for missing lines of site.conf.
-unset FOG_SERVER_IP LAN_NETMASK STORAGE IMAGES_DIR NFS_EXPORT PXE_FILTER PXE_TASK_TTL
+unset FOG_SERVER_IP LAN_NETMASK STORAGE IMAGES_DIR NFS_EXPORT NFS_EXPORT_READ PXE_FILTER PXE_TASK_TTL
 set +u
 # shellcheck source=/dev/null
 . "$SITE_CONF"
@@ -111,6 +116,8 @@ LAN_NETMASK=${LAN_NETMASK:-}
 STORAGE=${STORAGE:-}
 IMAGES_DIR=${IMAGES_DIR:-}
 NFS_EXPORT=${NFS_EXPORT:-}
+# Optional: the same share through another address of the NAS, for fogx-export
+NFS_EXPORT_READ=${NFS_EXPORT_READ:-$NFS_EXPORT}
 # Optional: the filter is on unless site.conf says otherwise
 PXE_FILTER=${PXE_FILTER:-tasks}
 PXE_TASK_TTL=${PXE_TASK_TTL:-24}
@@ -135,6 +142,7 @@ IMAGES_DIR=${IMAGES_DIR%/}
 [[ -n $IMAGES_DIR ]] || die "IMAGES_DIR cannot be /"
 if [[ $STORAGE == nfs ]]; then
     [[ $NFS_EXPORT =~ ^[^:[:space:]]+:/[^[:space:]]*$ ]] || die "NFS_EXPORT=$NFS_EXPORT: expected address:/path"
+    [[ $NFS_EXPORT_READ =~ ^[^:[:space:]]+:/[^[:space:]]*$ ]] || die "NFS_EXPORT_READ=$NFS_EXPORT_READ: expected address:/path"
 fi
 case $PXE_FILTER in
     tasks) PXE_FILTER_LINE='dhcp-ignore=tag:!known' ;;
@@ -363,6 +371,63 @@ fi
 if [[ -e /etc/cron.d/php ]] && ! dpkg-divert --list /etc/cron.d/php | grep -q .; then
     dpkg-divert --local --quiet --rename --divert /etc/cron.d/php.fogx-off --add /etc/cron.d/php
     info "diverted   /etc/cron.d/php -> /etc/cron.d/php.fogx-off (no-op under systemd)"
+fi
+
+# ---------------------------------------------------------------- Copy to drive
+# fogx-export: FogBackup downloads the files of a backup over HTTPS, to copy it
+# to a drive of the PC (restored later without a server by FogBackup Rescue).
+# The storage is mounted read only on /run/fogx/export by an automount on the
+# first read and unmounted after 2 minutes without use: nothing runs when idle.
+say "Copy to drive: fogx-export"
+EXPORT_WEB=/var/www/html/fogx-export
+if ! php -m 2>/dev/null | grep -qix curl; then
+    warn "the PHP curl extension is missing: fogx-export cannot check access keys (apt install php-curl)"
+fi
+install_file "$HERE/fogx-export.php" "$EXPORT_WEB/index.php" 644
+if [[ $STORAGE == nfs ]]; then
+    export_what=$NFS_EXPORT_READ export_type=nfs
+    export_options=ro,soft,timeo=600,retrans=3,vers=3,nosuid,nodev,noexec
+else
+    export_what=$IMAGES_DIR export_type=none export_options=bind,ro
+fi
+sed -e "s|@WHAT@|$export_what|g" -e "s|@TYPE@|$export_type|g" -e "s|@OPTIONS@|$export_options|g" \
+    "$HERE/run-fogx-export.mount.in" >"$TMP_DIR/run-fogx-export.mount"
+if grep -q '@[A-Z_]*@' "$TMP_DIR/run-fogx-export.mount"; then
+    die "run-fogx-export.mount.in holds a marker that install.sh does not know"
+fi
+install_file "$TMP_DIR/run-fogx-export.mount" "$UNIT_DIR/run-fogx-export.mount" 644
+mount_changed=$FILE_CHANGED
+install_file "$HERE/run-fogx-export.automount" "$UNIT_DIR/run-fogx-export.automount" 644
+if [[ $mount_changed -eq 1 || $FILE_CHANGED -eq 1 ]]; then
+    systemctl daemon-reload
+    # a changed source is used from the next read on
+    if [[ $mount_changed -eq 1 ]] && systemctl is-active -q run-fogx-export.mount; then
+        systemctl stop run-fogx-export.mount || warn "run-fogx-export.mount is busy: the new source is used once it is unmounted"
+    fi
+fi
+systemctl enable -q --now run-fogx-export.automount
+info "enabled    run-fogx-export.automount ($export_what, read only, on first read)"
+if [[ -d /etc/apache2/conf-available ]]; then
+    apache_changed=0
+    if [[ -e /etc/apache2/mods-available/xsendfile.load ]]; then
+        if [[ ! -e /etc/apache2/mods-enabled/xsendfile.load ]]; then
+            a2enmod -q xsendfile
+            apache_changed=1
+        fi
+    else
+        warn "mod_xsendfile is not installed: fogx-export sends the files through PHP, slower (apt install libapache2-mod-xsendfile, then run install.sh again)"
+    fi
+    install_file "$HERE/fogx-export.conf" /etc/apache2/conf-available/fogx-export.conf 644
+    [[ $FILE_CHANGED -eq 1 ]] && apache_changed=1
+    if [[ ! -e /etc/apache2/conf-enabled/fogx-export.conf ]]; then
+        a2enconf -q fogx-export
+        apache_changed=1
+    fi
+    if [[ $apache_changed -eq 1 ]]; then
+        apache2ctl configtest >/dev/null 2>&1 || die "Apache configuration test failed after enabling fogx-export.conf (apache2ctl configtest)"
+        systemctl reload apache2
+        info "reloaded   apache2 (fogx-export.conf)"
+    fi
 fi
 
 # ---------------------------------------------------------------- other servers

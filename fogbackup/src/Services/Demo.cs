@@ -104,6 +104,19 @@ public static class Demo
     // Made-up fingerprint of the demo server's authority
     public const string CaFingerprint = "3F:9C:21:A7:5E:08:D4:6B:90:1F:C3:7A:2E:58:B6:04:D1:8E:63:F2:0A:9B:47:C5:E8:12:7D:36:AF:50:C9:84";
 
+    // Drives of the demo PC for Copy to drive (never the real drives of the PC
+    // that takes the screenshots)
+    public static IReadOnlyList<DriveTarget> Drives() =>
+    [
+        new('E', "TRAVEL-SSD", "exFAT", 1_712_000_000_000, 2_000_396_746_752, "Samsung Portable SSD T7", "USB", null),
+        new('D', "Data", "NTFS", 180_000_000_000, 250_000_000_000, "Samsung SSD 980 500GB", "NVMe",
+            "On the disk of Windows: a copy there is lost with that disk. Use a USB drive or another disk"),
+        new('F', "USB", "FAT32", 30_500_000_000, 31_000_000_000, "SanDisk Ultra", "USB",
+            "FAT32 cannot hold files over 4 GB: format the drive as exFAT or NTFS"),
+        new('G', "Medicat", "NTFS", 15_900_000_000, 61_000_000_000, "Kingston DataTraveler 3.0", "USB",
+            "The Ventoy (Medicat) stick: the restore system cannot read backups on the stick it starts from"),
+    ];
+
     // Client of one of the two made-up servers, chosen by its address
     public static FogClient Client(string? token, string? url = null)
     {
@@ -315,6 +328,26 @@ public static class Demo
                 return Ok(new JsonObject { ["updated"] = DateTime.Now.ToString("s") });
             if (path.StartsWith("/fogx-status/copy-") && int.TryParse(path[18..].Replace(".json", ""), out var cid0))
                 return w.Copies.TryGetValue(cid0, out var cs) ? Ok(cs.DeepClone()) : new HttpResponseMessage(HttpStatusCode.NotFound);
+            // fogx-export (Copy to drive, 0.12.0): service, then the files of a backup
+            if (path == "/fogx-export")
+            {
+                var q = System.Web.HttpUtility.ParseQueryString(uri.Query);
+                if (q["image"] is not { } img) return Ok(new JsonObject { ["service"] = "fogx-export", ["version"] = 1 });
+                if (images.FirstOrDefault(i => i.Id.ToString() == img) is not { } im) return new HttpResponseMessage(HttpStatusCode.NotFound);
+                long small = 586 + 1048576 + 997 + 15_197_778 + 16_755_379 + 778_950_777;
+                return Ok(new JsonObject
+                {
+                    ["image"] = im.Id, ["name"] = im.Name, ["path"] = im.Name,
+                    ["files"] = new JsonArray(
+                        new JsonObject { ["name"] = "d1.fogx", ["bytes"] = 586 },
+                        new JsonObject { ["name"] = "d1.mbr", ["bytes"] = 1048576 },
+                        new JsonObject { ["name"] = "d1.partitions", ["bytes"] = 997 },
+                        new JsonObject { ["name"] = "d1p1.img", ["bytes"] = 15_197_778 },
+                        new JsonObject { ["name"] = "d1p2.img", ["bytes"] = 16_755_379 },
+                        new JsonObject { ["name"] = "d1p3.img", ["bytes"] = Math.Max(1, im.Bytes - small) },
+                        new JsonObject { ["name"] = "d1p4.img", ["bytes"] = 778_950_777 }),
+                });
+            }
             if (path == "/fogx-status/proxies.json")
                 return Ok(new JsonObject { ["checked"] = DateTime.Now.AddMinutes(-20).ToString("s"), ["proxies"] = new JsonArray() });
             if (parts.Length == 2 && parts[0] == "fogx-status")

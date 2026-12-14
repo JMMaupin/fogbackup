@@ -1,0 +1,20 @@
+# fogx-export: the backups of this server, read only, read by
+# /var/www/html/fogx-export/index.php (FogBackup, "Copy to drive…").
+# Never mounted at boot: run-fogx-export.automount mounts it on first read and
+# unmounts it after 2 minutes without use. Markers replaced by install.sh:
+#   NFS storage    @WHAT@ = the share (NFS_EXPORT_READ, else NFS_EXPORT),
+#                  @TYPE@ = nfs,
+#                  @OPTIONS@ = ro,soft,timeo=600,retrans=3,vers=3,nosuid,nodev,noexec
+#   local storage  @WHAT@ = the images folder (IMAGES_DIR), @TYPE@ = none,
+#                  @OPTIONS@ = bind,ro
+[Unit]
+Description=FOG backups, read only, for FogBackup Copy to drive (fogx-export)
+Wants=network-online.target
+After=network-online.target
+
+[Mount]
+What=@WHAT@
+Where=/run/fogx/export
+Type=@TYPE@
+Options=@OPTIONS@
+TimeoutSec=30
