@@ -129,7 +129,7 @@ PC and two servers, nothing changed on the PC; see
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
 Secure Boot on), and with two FOG servers on one LAN (copies, trash, PXE
-filter). FogBackup 0.11.6. The Hyper-V installation variant is documented but
+filter). FogBackup 0.11.8. The Hyper-V installation variant is documented but
 has not been tested end to end yet.
 
 ## License
