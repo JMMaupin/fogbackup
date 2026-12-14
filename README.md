@@ -13,6 +13,11 @@ partitions, the way Paragon or similar imaging tools do, on top of
 [installation](docs/INSTALL.md), user guide in [English](docs/GUIDE.md)
 and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
 
+**Download:** [FogBackup 0.12.2](https://github.com/JMMaupin/fogbackup/releases/latest)
+(`FogBackup.exe`, 64-bit Windows, self-contained). It runs as is in demo
+mode (`FogBackup.exe --demo`); for real use it needs a FOG server with fogx,
+which then serves its own build to the PCs.
+
 ![FogBackup Home screen](docs/screenshots/home.png)
 
 ## What it does
@@ -111,7 +116,8 @@ use). On the server, a few scripts (`fogx-pxe-sync`, `fogx-copy`,
 7. A second FOG server (another site, a travel server):
    [INSTALL.md §13](docs/INSTALL.md#13-adding-another-fog-server).
 
-To look at FogBackup without a FOG server: `FogBackup.exe --demo` (made-up
+To look at FogBackup without a FOG server: `FogBackup.exe --demo`, with the
+exe of the [latest release](https://github.com/JMMaupin/fogbackup/releases/latest) (made-up
 PC and two servers, nothing changed on the PC; see
 [fogbackup/README.md](fogbackup/README.md#demo-mode-and-screenshots)).
 
