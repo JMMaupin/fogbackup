@@ -173,7 +173,7 @@ busy around the clock.
 | `/tftpboot/old-1.5.9/snponly.efi` | static file | iPXE of FOG 1.5.9, for the `ipxe-1.5.9` profile (firmware that refuses FOG 1.6's iPXE). Downloaded by `install.sh` from FOG's GitHub repository, checked against a fixed SHA-256 |
 | `fog.postinit` + `fogx.sh` | at every task, inside FOS | the extension described above, copied to the storage |
 | `/fogx-status/` (web folder) | static files | the state files above, readable over HTTP(S) **without authentication** by anyone on the LAN (host names, MAC addresses, image names) |
-| `/fogbackup/` (web folder) | static files | `FogBackup.exe`, `version.json` (version, SHA-256, server name) and `Get-FogBackup.bat`; published by `fogbackup/tools/publish-vm.sh` |
+| `/fogbackup/` (web folder) | static files | `FogBackup.exe`, `version.json` (version, SHA-256, server name) and `Get-FogBackup.bat`, published by `fogbackup/tools/publish-vm.sh`; `FogBackup_Rescue.iso` and `FogBackup_NetBoot.iso` (with `rescue.json`, `netboot.json`), published by `rescue/publish-iso.sh` |
 
 ### 2.3 Host arguments: how FogBackup drives fogx
 
@@ -315,6 +315,10 @@ The numbers match the overall diagram.
 3. **Network boot.** The firmware asks for a boot file. The proxy DHCP
    answers, because `fogx-pxe-sync` has put the PC on its list, with the file
    of the PC's profile. iPXE sees the queued task and loads FOS.
+   Some firmware cannot start from a USB network adapter (seen on a Surface
+   Pro 7): such a PC boots the **FogBackup NetBoot** stick instead, which
+   runs FOG's own iPXE from USB (UEFI, Secure Boot off) and then follows the
+   same path. FogBackup warns about it before the restart.
 4. **Capture.** FOS mounts the storage and runs `fog.postinit`, which loads
    fogx. fogx picks the disk and lists the partitions (CAPTURE / skip on
    screen). FOS copies only those, read-only.
@@ -362,6 +366,9 @@ On the target PC, the network boot is started in one of two ways:
 - you choose it by hand in the firmware boot menu (F12 → IPv4), when Windows
   no longer starts. The restore task must already be queued, from another PC:
   without a task, the proxy does not answer.
+
+A PC whose firmware cannot start from its USB network adapter boots the
+FogBackup NetBoot stick in both cases.
 
 A backup kept on another server is restored from that server: FogBackup
 switches to it first (details window → **Restore this PC…**).

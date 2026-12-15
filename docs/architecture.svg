@@ -33,7 +33,7 @@
   <text x="30" y="34" class="t" style="font-size:22px;font-weight:700;fill:#0f172a">FogBackup and fogx: overall architecture</text>
   <text x="30" y="56" class="s">Grey: FOG 1.6.1 as installed (docs.fogproject.org). Blue: what fogx adds. Green: the FogBackup application. Yellow: hardware. Numbers: one backup, step by step.</text>
   <rect x="30" y="78" width="420" height="778" rx="12" class="zone" />
-  <text x="48" y="106" class="zt">Windows PC (UEFI, wired Ethernet)</text>
+  <text x="48" y="106" class="zt">Windows PC (UEFI, wired: built-in or USB adapter)</text>
   <rect x="490" y="78" width="470" height="778" rx="12" class="zone" />
   <text x="508" y="106" class="zt">FOG server (Debian 13 VM), one per site</text>
   <rect x="1000" y="78" width="370" height="292" rx="12" class="zone" />
@@ -54,28 +54,29 @@
   <text x="62" y="253" class="t">• backups of every server: copy, trash, Activity</text>
   <text x="62" y="271" class="t">• Secure Boot: has the PC trust FOG once per server</text>
   <text x="62" y="289" class="t">• Copy to drive: a backup on a USB SSD (Local column)</text>
-  <rect x="48" y="342" width="384" height="62" rx="8" class="hw" />
+  <rect x="48" y="342" width="384" height="80" rx="8" class="hw" />
   <text x="62" y="364" class="bt">UEFI firmware</text>
   <text x="62" y="384" class="t">network boot (PXE IPv4) once, Secure Boot optional</text>
-  <rect x="48" y="432" width="384" height="186" rx="8" class="fogx" />
-  <text x="62" y="454" class="bt">FOS + fogx (in memory, during the task)</text>
-  <text x="62" y="473" class="s">FOS: FOG&#x27;s small Linux, loaded from the network (native)</text>
-  <text x="62" y="493" class="t">• fogx.sh replaces 8 FOS functions:</text>
-  <text x="62" y="511" class="t">   picks the Windows disk (fogx_disk)</text>
-  <text x="62" y="529" class="t">• copies only Windows, EFI, MSR and Recovery</text>
-  <text x="62" y="547" class="t">• rebuilds the partition table on a new disk</text>
-  <text x="62" y="565" class="t">• stops without writing if the disk does not match</text>
-  <text x="62" y="583" class="t">• data partitions: only on explicit request</text>
-  <rect x="48" y="646" width="384" height="62" rx="8" class="hw" />
-  <text x="62" y="668" class="bt">Disk of the PC</text>
-  <text x="62" y="688" class="t">EFI · MSR · C: Windows · Recovery · D: data (left alone)</text>
-  <text x="48" y="744" class="s">FogBackup never writes to the storage and never</text>
-  <text x="48" y="762" class="s">touches a partition itself: FOS does, Windows shut down.</text>
+  <text x="62" y="402" class="t">USB adapter it cannot start: FogBackup NetBoot stick</text>
+  <rect x="48" y="450" width="384" height="186" rx="8" class="fogx" />
+  <text x="62" y="472" class="bt">FOS + fogx (in memory, during the task)</text>
+  <text x="62" y="491" class="s">FOS: FOG&#x27;s small Linux, loaded from the network (native)</text>
+  <text x="62" y="511" class="t">• fogx.sh replaces 8 FOS functions:</text>
+  <text x="62" y="529" class="t">   picks the Windows disk (fogx_disk)</text>
+  <text x="62" y="547" class="t">• copies only Windows, EFI, MSR and Recovery</text>
+  <text x="62" y="565" class="t">• rebuilds the partition table on a new disk</text>
+  <text x="62" y="583" class="t">• stops without writing if the disk does not match</text>
+  <text x="62" y="601" class="t">• data partitions: only on explicit request</text>
+  <rect x="48" y="664" width="384" height="62" rx="8" class="hw" />
+  <text x="62" y="686" class="bt">Disk of the PC</text>
+  <text x="62" y="706" class="t">EFI · MSR · C: Windows · Recovery · D: data (left alone)</text>
+  <text x="48" y="762" class="s">FogBackup never writes to the storage and never</text>
+  <text x="48" y="780" class="s">touches a partition itself: FOS does, Windows shut down.</text>
   <path d="M240,316 L240,340" class="line"/>
   <circle cx="258" cy="328" r="11" fill="#0f172a"/>
   <text x="258" y="332" class="numt">2</text>
-  <path d="M240,404 L240,430" class="line"/>
-  <path d="M240,618 L240,644" class="line"/>
+  <path d="M240,422 L240,448" class="line"/>
+  <path d="M240,636 L240,662" class="line"/>
   <rect x="508" y="120" width="434" height="182" rx="8" class="native" />
   <text x="522" y="142" class="bt">FOG 1.6.1 (native, no program file changed)</text>
   <text x="522" y="162" class="t">• web interface and REST API (Bearer token)</text>
@@ -107,7 +108,7 @@
   <text x="522" y="750" class="t">fogx-export (on request, in Apache)</text>
   <text x="540" y="768" class="xs">files of a backup for Copy to drive (HTTPS, FOG access key)</text>
   <text x="522" y="800" class="t">/fogx-status/*.json  state files read by FogBackup</text>
-  <text x="522" y="820" class="t">/fogbackup/  FogBackup.exe, FogBackup_Rescue.iso, version.json</text>
+  <text x="522" y="820" class="t">/fogbackup/  FogBackup.exe, Rescue and NetBoot ISOs, version.json</text>
   <path d="M432,170 L506,170" class="line"/>
   <circle cx="469" cy="158" r="11" fill="#0f172a"/>
   <text x="469" y="162" class="numt">1</text>
@@ -153,7 +154,7 @@
   <text x="1048" y="791" class="t">FogBackup</text>
   <rect x="1200" y="726" width="22" height="16" rx="3" class="hw" />
   <text x="1230" y="739" class="t">hardware</text>
-  <path d="M432,520 L468,520 L468,876 L980,876 L980,230 L1016,230" class="line"/>
+  <path d="M432,538 L468,520 L468,876 L980,876 L980,230 L1016,230" class="line"/>
   <text x="720" y="870" class="s" text-anchor="middle">image read or written over NFS</text>
   <circle cx="860" cy="876" r="11" fill="#0f172a"/>
   <text x="860" y="880" class="numt">4</text>
@@ -186,7 +187,7 @@
   <text x="48" y="1140" class="zt">One backup, step by step</text>
   <text x="48" y="1168" class="t">1 FogBackup checks that the PC has no task on another server, registers it in FOG, creates a dated image and queues a capture task (fogx=os, fogx_disk=…).</text>
   <text x="48" y="1188" class="t">2 On “Restart now”, FogBackup sets a one-time network boot in the firmware (bcdedit) and restarts Windows. Before that click, nothing changes on the PC.</text>
-  <text x="48" y="1208" class="t">3 The firmware boots from the network: the proxy DHCP answers because the PC has a task here, iPXE sees the task and loads FOS.</text>
+  <text x="48" y="1208" class="t">3 The firmware boots from the network (a USB adapter it cannot start: from the NetBoot stick, FOG's iPXE): the proxy DHCP answers because the PC has a task here, iPXE sees the task and loads FOS.</text>
   <text x="48" y="1228" class="t">4 FOS mounts the storage, fog.postinit loads fogx, fogx reads (backup) or writes (restore) only the partitions of the operating system.</text>
   <text x="48" y="1248" class="t">5 FOS reports its progress to FOG; FogBackup reads it through the API and shows it live (PCs and Activity screens, on any PC).</text>
   <text x="48" y="1268" class="t">6 FOS marks the task done and restarts the PC: Windows starts from its disk and FogBackup shows the outcome on its Home screen.</text>
