@@ -317,6 +317,16 @@ next to FogBackup.exe).
   background; the server's `d1.fogx` is asked only for a local copy that
   looks like the backup (folder or manifest name, capture within 12 hours),
   then kept in memory.
+- **PC recognised without a cable** (0.12.3): a laptop on Wi-Fi, cable
+  unplugged, is still identified by the MAC address of its Ethernet card
+  (even without a link; the one FOG knows if there are several): its FOG
+  host, the Home screen and its "This PC" backups stay right. Backing up and
+  restoring still need the cable. Sorting of the cards reviewed: .NET also
+  lists Windows' internal layers, of type Ethernet and often "Up" ("WAN
+  Miniport (IP)", no MAC; filters "<card>-QoS Packet Scheduler-0000") and
+  Bluetooth (personal area network): all left out. Without it, a PC on Wi-Fi
+  looked wired and Home said "not on the FOG server's network" instead of
+  "Only Wi-Fi is connected".
 - The "**-small**" copy (smaller disk) on the same server comes along, box
   ticked by default. If a newer backup of the PC exists, the window says
   so.

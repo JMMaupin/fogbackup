@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.12.2, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.12.3, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; organisation de l'ensemble (en anglais) :
 [ARCHITECTURE.md](ARCHITECTURE.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).

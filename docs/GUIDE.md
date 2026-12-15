@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.12.2, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.12.3, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); how the pieces fit together:
 [ARCHITECTURE.md](ARCHITECTURE.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).

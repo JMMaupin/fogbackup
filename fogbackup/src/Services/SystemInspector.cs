@@ -298,12 +298,8 @@ public static class SystemInspector
     // Ethernet link present; AppState.NetworkCheck also checks the FOG server's network
     static ReadinessCheck CheckNetworkCable()
     {
-        var up = NetworkInterface.GetAllNetworkInterfaces().Any(n =>
-            n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
-            && n.OperationalStatus == OperationalStatus.Up
-            && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
-            && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
-            && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+        // Same sorting of the cards as AppState (Windows' internal layers left out)
+        var up = AppState.WiredNics().Any();
         return up
             ? new("cable", "Network cable connected", CheckState.Ok)
             : new("cable", "Network cable connected", CheckState.Failed, "Network start needs a wired connection");

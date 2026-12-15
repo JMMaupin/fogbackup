@@ -92,6 +92,12 @@ public sealed class AppState : IDisposable
         var wired = WiredNics().ToList();
         fogNic = serverIp == null ? null : wired.FirstOrDefault(n => AddressOn(n, serverIp) != null);
         PrimaryMac = Demo.On ? Demo.Mac : MacOf(fogNic ?? wired.FirstOrDefault());
+        // Cable unplugged (laptop on Wi-Fi, 0.12.3): the PC is still recognised by
+        // its wired card, even without a link; otherwise its FOG host and its
+        // backups are no longer "This PC". Backing up and restoring still need
+        // the cable (NetworkCheck).
+        List<string> unplugged = PrimaryMac == null && !Demo.On ? AllWiredMacs().ToList() : [];
+        PrimaryMac ??= unplugged.FirstOrDefault();
 
         var token = Demo.On ? Demo.AccessKey : Server.ReadToken();
         HasAccessKey = token != null;
@@ -122,6 +128,13 @@ public sealed class AppState : IDisposable
             if (HasAccessKey && PrimaryMac != null)
             {
                 Host = await Fog.FindHostByMacAsync(PrimaryMac);
+                // Several cards without a link (built-in card and USB adapter):
+                // the one FOG knows
+                foreach (var mac in unplugged.Skip(1))
+                {
+                    if (Host != null) break;
+                    if ((Host = await Fog.FindHostByMacAsync(mac)) != null) PrimaryMac = mac;
+                }
                 if (Host != null)
                 {
                     Backups = await ListBackupsAsync(Fog, Host);
@@ -295,24 +308,35 @@ public sealed class AppState : IDisposable
     IPAddress? serverIp;
     NetworkInterface? fogNic;
 
-    // Physical Ethernet cards with a link (cable plugged in)
-    static IEnumerable<NetworkInterface> WiredNics() =>
+    // Physical Ethernet cards, plugged in or not. Bluetooth (personal area
+    // network) also reports itself as Ethernet: left out (0.12.3). A card
+    // disabled in Windows is not listed at all.
+    // .NET also lists Windows' internal layers, of type Ethernet and often "Up":
+    // "WAN Miniport (IP)" and others (no MAC address), and the filters bound to
+    // each card ("Ethernet-QoS Packet Scheduler-0000", same MAC as the card).
+    // Without this sorting, a laptop on Wi-Fi looked wired (seen on a laptop,
+    // 0.12.3).
+    static IEnumerable<NetworkInterface> PhysicalWiredNics() =>
         NetworkInterface.GetAllNetworkInterfaces().Where(n =>
             n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
-            && n.OperationalStatus == OperationalStatus.Up
+            && MacOf(n) != null
+            && !FilterLayer.IsMatch(n.Name)
             && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
-            && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+            && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)
+            && !n.Description.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase));
+
+    // Name of a filter bound to a card: "<card>-<filter>-0000"
+    static readonly System.Text.RegularExpressions.Regex FilterLayer = new(@"-\d{4}$");
+
+    // Physical Ethernet cards with a link (cable plugged in)
+    internal static IEnumerable<NetworkInterface> WiredNics() =>
+        PhysicalWiredNics().Where(n => n.OperationalStatus == OperationalStatus.Up);
 
     // MAC addresses of every physical Ethernet card, plugged in or not (for the
     // guard: a PC may start from another card than this one)
     public static IEnumerable<string> AllWiredMacs() =>
-        NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
-                        && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
-                        && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
-                        && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase))
-            .Select(MacOf).OfType<string>().Distinct();
+        PhysicalWiredNics().Select(MacOf).OfType<string>().Distinct();
 
     static bool WifiUp() => NetworkInterface.GetAllNetworkInterfaces().Any(n =>
         n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 && n.OperationalStatus == OperationalStatus.Up);
