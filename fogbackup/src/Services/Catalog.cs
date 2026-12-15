@@ -325,14 +325,15 @@ public sealed class Catalog : IDisposable
             pc.Name = pc.NameOn(state.Server) ?? pc.Hosts[0].Host.Name;
         Pcs = pcs.Values.ToList();
 
-        var thisMac = state.PrimaryMac;
         // This PC: its Windows name also designates its backups (made when its
-        // record had that name, on a server missing from the settings, or by hand)
-        if (thisMac != null && state.Pc is { } self && pcs.TryGetValue(thisMac, out var mine))
-        {
-            var win = Operations.FogHostName(self.ComputerName);
-            if (win.Length > 0 && !mine.Names.Contains(win, StringComparer.OrdinalIgnoreCase)) mine.Aliases.Add(win);
-        }
+        // record had that name, on a server missing from the settings, or by hand).
+        // Recognised by its FOG record or by its built-in adapters (0.12.4)
+        if (state.Pc is { } self)
+            foreach (var mine in pcs.Values.Where(p => state.IsThisPcMac(p.Mac)))
+            {
+                var win = Operations.FogHostName(self.ComputerName);
+                if (win.Length > 0 && !mine.Names.Contains(win, StringComparer.OrdinalIgnoreCase)) mine.Aliases.Add(win);
+            }
         var thisNames = new[] { state.Host?.Name, state.Pc is { } me ? Operations.FogHostName(me.ComputerName) : null }
             .Where(n => !string.IsNullOrEmpty(n)).ToList();
         foreach (var e in byName.Values)
@@ -341,7 +342,7 @@ public sealed class Catalog : IDisposable
                 e.Cells.Add(CellOf(e.Name, s));
             e.Owner = OwnerOf(e.Name, data, byName);
             e.IsThisPc = e.Owner is { } o
-                         && (thisMac != null && o.Mac.Equals(thisMac, StringComparison.OrdinalIgnoreCase)
+                         && (state.IsThisPcMac(o.Mac)
                              || o.Mac.Length == 0 && o.Names.Any(n => thisNames.Contains(n, StringComparer.OrdinalIgnoreCase)));
         }
         return byName.Values.OrderByDescending(e => e.Created ?? DateTime.MinValue).ThenBy(e => e.Name).ToList();

@@ -15,7 +15,8 @@ disk, data partitions, UEFI boot entry). Only the FOS commands
 | --- | --- |
 | `fogx-rescue.sh` | the restore menu (`dialog`), started at boot on the first console |
 | `build-iso.sh` | builds the ISO (Debian 13 live-build) |
-| `publish-iso.sh` | uploads the ISO to a FOG server, next to `FogBackup.exe` |
+| `publish-iso.sh` | uploads the ISO to a FOG server, next to `FogBackup.exe` (Rescue or NetBoot) |
+| `netboot/build-netboot.sh` | builds `FogBackup_NetBoot.iso` (see below) |
 
 ## What it does
 
@@ -112,6 +113,33 @@ server then serves, next to `FogBackup.exe`:
 - `http://<FOG_SERVER_IP>/fogbackup/FogBackup_Rescue.iso`
 - `http://<FOG_SERVER_IP>/fogbackup/rescue.json`: version, SHA-256, size and
   date, kept apart from `version.json` (which `publish-vm.sh` rewrites).
+
+## FogBackup NetBoot
+
+A second, tiny ISO (about 6 MB) for PCs whose firmware cannot start on the
+network through their adapter, typically a USB adapter of another brand
+(seen: a Surface Pro 7 with an ASIX AX88179). It only holds FOG's iPXE
+loader (`/tftpboot/ipxe.efi` of the FOG server), which drives the adapter
+itself (iPXE `axge`, `ecm`, `ncm`... drivers) and then carries on like an
+ordinary network start: FOG's proxy DHCP answers the PC if it has a task,
+so the PXE filter still applies. The same ISO works with every server.
+
+- UEFI only; `ipxe.efi` is not signed, so **Secure Boot must be off**.
+- Built on the development PC (Git Bash on Windows), nothing to install:
+  `make-fat.py` writes the FAT12 boot image in Python, `make-iso.ps1` makes
+  the ISO with Windows' IMAPI2 (El Torito, EFI platform, no emulation; the
+  loader is also in the ISO tree, for Ventoy).
+
+```sh
+rescue/netboot/build-netboot.sh FogBackup_NetBoot.iso                    # site.conf at the repository root
+rescue/publish-iso.sh FogBackup_NetBoot.iso                              # then on each server
+rescue/publish-iso.sh FogBackup_NetBoot.iso site-travel.conf
+```
+
+Served as `http://<FOG_SERVER_IP>/fogbackup/FogBackup_NetBoot.iso`, with
+`netboot.json`. On a Ventoy stick, put it next to `FogBackup_Rescue.iso`.
+FogBackup (0.12.5 and later) tells the user to start from it when the
+network start adapter is a USB adapter without a firmware entry of its own.
 
 Publish the same ISO on every FOG server.
 

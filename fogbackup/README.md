@@ -327,6 +327,25 @@ next to FogBackup.exe).
   Bluetooth (personal area network): all left out. Without it, a PC on Wi-Fi
   looked wired and Home said "not on the FOG server's network" instead of
   "Only Wi-Fi is connected".
+- **PC identity from its built-in adapters** (0.12.4): FOG is asked in the
+  order built-in Ethernet, built-in Wi-Fi (permanent address, never used to
+  start), then USB adapters. A USB adapter moves from one PC to another, and
+  two cheap adapters can carry the same address (seen with ASIX AX88179
+  adapters): it only identifies the PC when no built-in adapter is known.
+  Before each task, the built-in adapters (Wi-Fi included) and the network
+  start adapter are added to the FOG host; a network start adapter already
+  registered to another host blocks the task (it would go to the other PC).
+  Wired adapters sorted built-in before USB, Wi-Fi left out. The Surface's
+  "PXE Network" firmware entry is accepted (no "IPv4" in its name); when the
+  firmware has one entry per adapter with the address in its name, the
+  network start adapter's entry is taken.
+- **FogBackup NetBoot key** (0.12.5): a USB network start adapter with no
+  network start entry of its own in the firmware (Surface Pro 7 + ASIX
+  AX88179) is not started by the firmware. Home says so (cable line in
+  orange, with the ISO's address), "What happens" and the restart screen
+  say to start from the key (`FogBackup_NetBoot.iso` under Ventoy, Secure
+  Boot off). ISO built by `rescue/netboot/build-netboot.sh`, published by
+  `rescue/publish-iso.sh` (`netboot.json`).
 - The "**-small**" copy (smaller disk) on the same server comes along, box
   ticked by default. If a newer backup of the PC exists, the window says
   so.

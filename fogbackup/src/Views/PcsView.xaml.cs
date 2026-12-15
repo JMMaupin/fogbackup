@@ -117,7 +117,7 @@ public partial class PcsView : UserControl
     {
         // Marks of the host: those of the selected server if it knows it, otherwise of the first one
         var h = (pc.Hosts.FirstOrDefault(x => x.Server.Profile == state.Server).Host) ?? pc.Hosts[0].Host;
-        var isThisPc = state.PrimaryMac is { } mac && pc.Mac.Equals(mac, StringComparison.OrdinalIgnoreCase)
+        var isThisPc = state.IsThisPcMac(pc.Mac)
                        || pc.Mac.Length == 0 && pc.Name.Equals(state.Host?.Name, StringComparison.OrdinalIgnoreCase);
         var panel = new StackPanel();
 

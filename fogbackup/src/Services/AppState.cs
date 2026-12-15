@@ -62,7 +62,31 @@ public sealed class AppState : IDisposable
     public bool HasAccessKey { get; private set; }
     public FogHost? Host { get; private set; }
     public IReadOnlyList<FogImage> Backups { get; private set; } = [];
+    // Address that designates this PC: the primary address of its FOG host, else its
+    // first identity adapter (built-in Ethernet, built-in Wi-Fi, USB)
     public string? PrimaryMac { get; private set; }
+    // Adapter that starts on the network (wired, never Wi-Fi): the server must
+    // recognise it to hand the task to the PC
+    public string? BootMac { get; private set; }
+    // The network start adapter is a USB adapter the firmware does not start
+    // on the network: start from the FogBackup NetBoot key
+    public bool NeedsNetBootKey { get; private set; }
+    // The key's ISO, served by the server next to FogBackup.exe (HTTP: a
+    // browser downloads it without knowing the server's authority)
+    public string NetBootIsoUrl => $"http://{ServerProfile.HostOf(Server.Url)}/fogbackup/FogBackup_NetBoot.iso";
+    public const string NetBootHowTo =
+        "At the restart, start the PC from the FogBackup NetBoot key (FogBackup_NetBoot.iso on a Ventoy key; Secure Boot off): "
+        + "its USB network adapter cannot start on the network by itself.";
+    // Built-in adapters (Ethernet and Wi-Fi) read at the last RefreshAsync
+    public IReadOnlyList<IdentityNic> BuiltInNics => builtIn;
+    IReadOnlyList<IdentityNic> builtIn = [];
+
+    // Is a record (primary host address) this PC's? USB adapters do not decide
+    // it, except when the host was found through them.
+    public bool IsThisPcMac(string? mac) =>
+        !string.IsNullOrEmpty(mac)
+        && (mac.Equals(PrimaryMac, StringComparison.OrdinalIgnoreCase)
+            || builtIn.Any(n => n.Mac.Equals(mac, StringComparison.OrdinalIgnoreCase)));
 
     // Last backup or restore of this PC in FOG (running or finished): the home
     // screen shows its outcome when back in Windows
@@ -91,13 +115,27 @@ public sealed class AppState : IDisposable
         serverIp = Demo.On ? Demo.ServerAddress : await Task.Run(() => ResolveServer(Server.Url));
         var wired = WiredNics().ToList();
         fogNic = serverIp == null ? null : wired.FirstOrDefault(n => AddressOn(n, serverIp) != null);
-        PrimaryMac = Demo.On ? Demo.Mac : MacOf(fogNic ?? wired.FirstOrDefault());
-        // Cable unplugged (laptop on Wi-Fi, 0.12.3): the PC is still recognised by
-        // its wired card, even without a link; otherwise its FOG host and its
-        // backups are no longer "This PC". Backing up and restoring still need
-        // the cable (NetworkCheck).
-        List<string> unplugged = PrimaryMac == null && !Demo.On ? AllWiredMacs().ToList() : [];
-        PrimaryMac ??= unplugged.FirstOrDefault();
+        // Adapter that will start on the network: the one on the server's network, else
+        // the first wired adapter (built-in before USB), even without a cable
+        BootMac = Demo.On ? Demo.Mac : MacOf(fogNic ?? wired.FirstOrDefault()) ?? AllWiredMacs().FirstOrDefault();
+        // USB network start adapter the firmware cannot start on the network
+        // (Surface Pro 7 with an ASIX adapter, 0.12.5): no firmware entry carries
+        // its address. The PC must then start from the FogBackup NetBoot key
+        // (FOG's iPXE, which drives the adapter itself).
+        var bootNic = fogNic ?? wired.FirstOrDefault() ?? PhysicalWiredNics().FirstOrDefault();
+        NeedsNetBootKey = !Demo.On && bootNic != null && IsUsb(bootNic) && BootMac is { } bm
+                          && !await Task.Run(() => SystemInspector.FirmwareHasEntryFor(bm));
+        // Adapters that identify this PC, in the order FOG is asked (0.12.4):
+        // built-in Ethernet, built-in Wi-Fi, then the network start adapter and the
+        // other USB adapters. A USB adapter moves from one PC to another (and two
+        // adapters can carry the same address): it only identifies the PC when no
+        // built-in adapter is known to FOG. Without a cable (laptop on Wi-Fi,
+        // 0.12.3), the PC is still recognised; backing up and restoring still
+        // need the cable (NetworkCheck).
+        builtIn = Demo.On ? [] : await Task.Run(SystemInspector.BuiltInNics);
+        List<string> candidates = Demo.On ? [Demo.Mac]
+            : builtIn.Select(n => n.Mac).Append(BootMac).Concat(AllWiredMacs()).OfType<string>().Distinct().ToList();
+        PrimaryMac = candidates.FirstOrDefault();
 
         var token = Demo.On ? Demo.AccessKey : Server.ReadToken();
         HasAccessKey = token != null;
@@ -127,14 +165,13 @@ public sealed class AppState : IDisposable
             ServerVersion = await Fog.GetServerVersionAsync();
             if (HasAccessKey && PrimaryMac != null)
             {
-                Host = await Fog.FindHostByMacAsync(PrimaryMac);
-                // Several cards without a link (built-in card and USB adapter):
-                // the one FOG knows
-                foreach (var mac in unplugged.Skip(1))
-                {
-                    if (Host != null) break;
-                    if ((Host = await Fog.FindHostByMacAsync(mac)) != null) PrimaryMac = mac;
-                }
+                foreach (var mac in candidates)
+                    if ((Host = await Fog.FindHostByMacAsync(mac)) != null)
+                    {
+                        // The host is designated everywhere by its primary address in FOG
+                        PrimaryMac = Host.Mac.Length > 0 ? Host.Mac : mac;
+                        break;
+                    }
                 if (Host != null)
                 {
                     Backups = await ListBackupsAsync(Fog, Host);
@@ -252,7 +289,8 @@ public sealed class AppState : IDisposable
     {
         if (Demo.On) return null;
         var macs = pcMacs?.Select(m => m.ToLowerInvariant()).ToHashSet() ?? AllWiredMacs().ToHashSet();
-        if (pcMacs == null && PrimaryMac != null) macs.Add(PrimaryMac);
+        if (pcMacs == null)
+            foreach (var m in builtIn.Select(n => n.Mac).Append(PrimaryMac).Append(BootMac).OfType<string>()) macs.Add(m);
         var found = await Task.WhenAll(Settings.Servers.Where(p => p != Server && p.HasServer).Select(async p =>
         {
             try
@@ -308,14 +346,16 @@ public sealed class AppState : IDisposable
     IPAddress? serverIp;
     NetworkInterface? fogNic;
 
-    // Physical Ethernet cards, plugged in or not. Bluetooth (personal area
-    // network) also reports itself as Ethernet: left out (0.12.3). A card
-    // disabled in Windows is not listed at all.
-    // .NET also lists Windows' internal layers, of type Ethernet and often "Up":
-    // "WAN Miniport (IP)" and others (no MAC address), and the filters bound to
-    // each card ("Ethernet-QoS Packet Scheduler-0000", same MAC as the card).
-    // Without this sorting, a laptop on Wi-Fi looked wired (seen on a laptop,
-    // 0.12.3).
+    // Physical Ethernet adapters, plugged in or not. Bluetooth (personal area network)
+    // also reports itself as Ethernet: left out (0.12.3). An adapter disabled
+    // in Windows does not appear at all.
+    // .NET also lists Windows' internal layers, of Ethernet type and
+    // often "Up": "WAN Miniport (IP)" and others (no MAC address), and
+    // the filters attached to each adapter ("Ethernet-QoS Packet Scheduler-0000",
+    // same MAC as the adapter). Without this sorting, a laptop on Wi-Fi looked
+    // wired (seen on a laptop, 0.12.3).
+    // Order (0.12.4): built-in adapters first, then USB (dock, adapter).
+    // Wi-Fi is never part of it, even when its driver reports Ethernet.
     static IEnumerable<NetworkInterface> PhysicalWiredNics() =>
         NetworkInterface.GetAllNetworkInterfaces().Where(n =>
             n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
@@ -324,7 +364,22 @@ public sealed class AppState : IDisposable
             && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
             && !n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)
-            && !n.Description.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase));
+            && !n.Description.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
+            && !SystemInspector.IsWifiName(n.Description))
+        .OrderBy(IsUsb);
+
+    // Adapter on the USB bus? Read from the registry (the adapter's Plug and Play
+    // identifier), readable without administrator rights
+    static bool IsUsb(NetworkInterface n)
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                $@"SYSTEM\CurrentControlSet\Control\Network\{{4D36E972-E325-11CE-BFC1-08002BE10318}}\{n.Id}\Connection");
+            return (k?.GetValue("PnPInstanceId") as string)?.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) == true;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException) { return false; }
+    }
 
     // Name of a filter bound to a card: "<card>-<filter>-0000"
     static readonly System.Text.RegularExpressions.Regex FilterLayer = new(@"-\d{4}$");
@@ -395,8 +450,13 @@ public sealed class AppState : IDisposable
                 $"The wired connection is not on the FOG server's network ({serverIp}): check the cable and the switch");
         var nic = fogNic ?? wired[0];
         var ip = serverIp != null ? AddressOn(nic, serverIp)?.Address : null;
-        return new("cable", title, CheckState.Ok,
-            nic.Description + (ip != null ? $" · {ip}" : "") + (wifi ? " · Wi-Fi also on (not used for the network start)" : ""));
+        var detail = nic.Description + (ip != null ? $" · {ip}" : "") + (wifi ? " · Wi-Fi also on (not used for the network start)" : "");
+        // A warning, not a blocker: the backup works through the NetBoot key
+        if (NeedsNetBootKey)
+            return new("cable", title, CheckState.Warning,
+                $"{detail}. USB network adapter: this PC cannot start on the network by itself. "
+                + $"Start it from the FogBackup NetBoot key ({NetBootIsoUrl}, on a Ventoy key; Secure Boot off)");
+        return new("cable", title, CheckState.Ok, detail);
     }
 
     // Home screen checks: the PC's ones plus the FOG server and the access key

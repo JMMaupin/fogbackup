@@ -111,6 +111,9 @@ public partial class BackupView : UserControl
         ImageName.Text = Operations.NewImageName(host, DateTime.Now, WithSystem, data.Count > 0);
         WinOnlyNote.Visibility = WithSystem ? Visibility.Collapsed : Visibility.Visible;
         StartButton.IsEnabled = state.ReadyToBackUp;
+        Step1.Text = state.NeedsNetBootKey
+            ? "The PC restarts: start it from the FogBackup NetBoot key (its USB network adapter cannot start on the network by itself)."
+            : "The PC restarts on the network.";
     }
 
     void IncludeSystem_Changed(object sender, RoutedEventArgs e)

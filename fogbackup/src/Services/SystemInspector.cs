@@ -320,15 +320,48 @@ public static class SystemInspector
     static readonly System.Text.RegularExpressions.Regex Ipv4Entry =
         new(@"\bIPV?4\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    // Identifier of the firmware's IPv4 entry, or null
-    public static string? FindNetworkBootEntry(out string? error)
+    // "PXE" as a whole word, without IPv6: the Surface's single entry ("PXE Network")
+    static readonly System.Text.RegularExpressions.Regex PxeEntry =
+        new(@"\bPXE\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex Ipv6Entry =
+        new(@"\bIPV?6\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // Identifier of the firmware's IPv4 entry, or null. bootMac: the adapter that
+    // must start; when the firmware has one entry per adapter with the address in
+    // its name ("Network Boot-IPV4: <MAC>"), that adapter's entry is taken.
+    public static string? FindNetworkBootEntry(out string? error, string? bootMac = null)
     {
         var entries = ReadFirmwareEntries(out error);
+        if (entries == null) return null;
         // The IPv4 network entry has "IPV4" or "IP4" in its description
         // ("Network Boot-IPV4: <MAC>" on an Acer, "IPV4 Network" on an HP,
         // "UEFI: PXE IP4 Intel(R) Ethernet..." on an ASUS).
-        return entries?.FirstOrDefault(e => e.Lines.Any(l => Ipv4Entry.IsMatch(l))).Id;
+        var ipv4 = entries.Where(e => e.Lines.Any(l => Ipv4Entry.IsMatch(l))).ToList();
+        var hex = bootMac?.Replace(":", "").ToUpperInvariant();
+        if (hex is { Length: 12 }
+            && ipv4.FirstOrDefault(e => e.Lines.Any(l => HexOnly(l).Contains(hex))) is { Id: not null } mine)
+            return mine.Id;
+        if (ipv4.Count > 0) return ipv4[0].Id;
+        // Surface: a single "PXE Network" entry, IPv4 or IPv6 depending on its UEFI
+        // (turn "Enable IPv6 for PXE Network Boot" off: FOG uses IPv4)
+        return entries.FirstOrDefault(e => e.Id != "{fwbootmgr}"
+            && e.Lines.Any(l => PxeEntry.IsMatch(l)) && !e.Lines.Any(l => Ipv6Entry.IsMatch(l))).Id;
     }
+
+    // Does the firmware have a network start entry with this adapter's
+    // address? ("Network Boot-IPV4: <MAC>", "PXE IP4 ... <MAC>") Without an
+    // entry of its own, a USB adapter does not start on the network (Surface).
+    public static bool FirmwareHasEntryFor(string mac)
+    {
+        var hex = mac.Replace(":", "").Replace("-", "").ToUpperInvariant();
+        var entries = ReadFirmwareEntries(out _);
+        return hex.Length == 12 && entries != null
+            && entries.Any(e => e.Id != "{fwbootmgr}" && e.Lines.Any(l => NetworkEntry.IsMatch(l))
+                               && e.Lines.Any(l => HexOnly(l).Contains(hex)));
+    }
+
+    static string HexOnly(string line) =>
+        new(line.ToUpperInvariant().Where(Uri.IsHexDigit).ToArray());
 
     // Network start entry (IPv4 or IPv6, PXE)
     static readonly System.Text.RegularExpressions.Regex NetworkEntry =
@@ -430,28 +463,44 @@ public static class SystemInspector
 
     // ------------------------------------------------------------ network adapters
 
-    // MAC addresses of the Ethernet adapters built into the PC (PCI bus),
-    // plugged in or not. USB adapters (dock, dongle) are left out: they move
-    // from one PC to another, and FOG would then mistake one PC for another.
-    public static IReadOnlyList<(string Mac, string Name)> BuiltInEthernet()
+    // Adapters built into the PC (PCI bus) that identify it to FOG, plugged in
+    // or not: Ethernet first, then Wi-Fi (0.12.4). USB adapters (dock,
+    // dongle) are left out: they move from one PC to another, and cheap
+    // adapters leave the factory with the same address; FOG would then mistake
+    // one PC for another. Wi-Fi only identifies the PC (a Surface has no
+    // built-in Ethernet), it never starts on the network.
+    // Permanent (burned-in) address: Windows can randomise the Wi-Fi address
+    // used on a network.
+    public static IReadOnlyList<IdentityNic> BuiltInNics()
     {
-        var list = new List<(string, string)>();
+        var list = new List<IdentityNic>();
         try
         {
-            using var s = new ManagementObjectSearcher(
-                "SELECT MACAddress, Name, PNPDeviceID FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE AND AdapterTypeId = 0");
+            using var s = new ManagementObjectSearcher(new ManagementScope(@"root\StandardCimv2"), new ObjectQuery(
+                "SELECT PermanentAddress, InterfaceDescription, PnPDeviceID, NdisPhysicalMedium FROM MSFT_NetAdapter WHERE HardwareInterface = TRUE"));
             foreach (ManagementObject o in s.Get())
             {
-                var mac = (o["MACAddress"] as string)?.ToLowerInvariant();
-                var pnp = o["PNPDeviceID"] as string ?? "";
-                var name = o["Name"] as string ?? "";
-                if (mac == null || !pnp.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)) continue;
-                if (name.Contains("Wi-Fi", StringComparison.OrdinalIgnoreCase) || name.Contains("Wireless", StringComparison.OrdinalIgnoreCase)
-                    || name.Contains("802.11", StringComparison.OrdinalIgnoreCase)) continue;
-                list.Add((mac, name));
+                var raw = (o["PermanentAddress"] as string ?? "").Replace("-", "").Replace(":", "");
+                var pnp = o["PnPDeviceID"] as string ?? "";
+                var name = o["InterfaceDescription"] as string ?? "";
+                if (raw.Length != 12 || !pnp.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)) continue;
+                var mac = string.Join(":", Enumerable.Range(0, 6).Select(i => raw.Substring(2 * i, 2))).ToLowerInvariant();
+                // NdisPhysicalMedium: 9 = Wi-Fi, 14 = Ethernet (802.3), 0 = unspecified
+                var medium = Convert.ToUInt32(o["NdisPhysicalMedium"] ?? 0u);
+                var wifi = medium == 9 || IsWifiName(name);
+                if (!wifi && medium is not (14 or 0)) continue;
+                list.Add(new IdentityNic(mac, name, wifi));
             }
         }
         catch (ManagementException) { }
-        return list;
+        catch (UnauthorizedAccessException) { }
+        return list.OrderBy(n => n.IsWifi).ToList();
     }
+
+    public static bool IsWifiName(string name) =>
+        name.Contains("Wi-Fi", StringComparison.OrdinalIgnoreCase) || name.Contains("Wireless", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("WLAN", StringComparison.OrdinalIgnoreCase) || name.Contains("802.11", StringComparison.OrdinalIgnoreCase);
 }
+
+// Built-in adapter that identifies the PC (lower-case MAC address, aa:bb:...)
+public sealed record IdentityNic(string Mac, string Name, bool IsWifi);

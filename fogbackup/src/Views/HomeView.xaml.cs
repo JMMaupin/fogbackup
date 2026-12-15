@@ -189,7 +189,7 @@ public partial class HomeView : UserControl
             return;
         try
         {
-            Operations.RestartToNetwork(forBackup: t?.TypeId == FogClient.TaskCapture);
+            Operations.RestartToNetwork(forBackup: t?.TypeId == FogClient.TaskCapture, bootMac: state.BootMac);
         }
         catch (Exception ex) when (ex is FogApiException or InvalidOperationException)
         {

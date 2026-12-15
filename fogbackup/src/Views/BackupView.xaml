@@ -67,7 +67,7 @@
             <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
                 <StackPanel>
                     <TextBlock Text="What happens" FontWeight="SemiBold" Margin="0,0,0,10" />
-                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="1  " /><Run Text="The PC restarts on the network." /></TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="1  " /><Run x:Name="Step1" Text="The PC restarts on the network." /></TextBlock>
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="2  " /><Run Text="Windows is copied to the FOG server. Nothing on the disk is changed." /></TextBlock>
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Run FontWeight="SemiBold" Text="3  " /><Run Text="The PC restarts into Windows by itself." /></TextBlock>
                     <Separator />

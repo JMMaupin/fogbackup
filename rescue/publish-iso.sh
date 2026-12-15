@@ -1,10 +1,13 @@
 #!/bin/bash
-# publish-iso.sh — uploads FogBackup_Rescue.iso to a FOG server, next to
+# publish-iso.sh — uploads a FogBackup ISO to a FOG server, next to
 # FogBackup.exe, which serves it on the local network:
-#   http(s)://<FOG_SERVER_IP>/fogbackup/FogBackup_Rescue.iso
-#   http(s)://<FOG_SERVER_IP>/fogbackup/rescue.json  (version, hash, size, date)
-# rescue.json is separate: publish-vm.sh rewrites version.json every time the
-# exe is delivered. Publish the same ISO on every server.
+#   FogBackup_Rescue.iso  + rescue.json   (restore without a server)
+#   FogBackup_NetBoot.iso + netboot.json  (network start from a USB key, for
+#                                          an adapter the firmware cannot start)
+# served from http(s)://<FOG_SERVER_IP>/fogbackup/; the .json gives version,
+# hash, size and date. It is separate: publish-vm.sh rewrites version.json
+# every time the exe is delivered. Publish the same ISOs on every server.
+# The file name chooses the ISO (FogBackup_Rescue.iso or FogBackup_NetBoot.iso).
 # Run from Git Bash on the development PC:
 #   rescue/publish-iso.sh <file.iso>                      site.conf at the repository root
 #   rescue/publish-iso.sh <file.iso> site-travel.conf     another FOG server: one
@@ -41,21 +44,30 @@ if [[ -n ${FOG_SSH_HOSTKEY_ALIAS:-} ]]; then
 fi
 SSH+=(-i "$key" "$FOG_SSH")
 
-version=$(sed -n 's/^RESCUE_VERSION=\([0-9.]*\).*/\1/p' "$RESCUE_ROOT/fogx-rescue.sh")
+case "$(basename "$ISO")" in
+    FogBackup_Rescue.iso)
+        NAME=FogBackup_Rescue.iso; JSON=rescue.json; LABEL="FogBackup Rescue"
+        version=$(sed -n 's/^RESCUE_VERSION=\([0-9.]*\).*/\1/p' "$RESCUE_ROOT/fogx-rescue.sh") ;;
+    FogBackup_NetBoot.iso)
+        NAME=FogBackup_NetBoot.iso; JSON=netboot.json; LABEL="FogBackup NetBoot"
+        version=$(sed -n 's/^NETBOOT_VERSION=\([0-9.]*\).*/\1/p' "$RESCUE_ROOT/netboot/build-netboot.sh") ;;
+    *) die "expected file name: FogBackup_Rescue.iso or FogBackup_NetBoot.iso" ;;
+esac
+[[ -n $version ]] || die "version not found"
 sha=$(sha256sum "$ISO" | cut -d' ' -f1)
 size=$(stat -c %s "$ISO")
 when=$(date +%Y-%m-%dT%H:%M:%S)
-echo "FogBackup Rescue $version: uploading to $FOG_SERVER_IP ($size bytes, SHA-256 $sha)"
+echo "$LABEL $version: uploading to $FOG_SERVER_IP ($size bytes, SHA-256 $sha)"
 # Temporary file then rename: a download in progress never sees a
 # half-written ISO
-"${SSH[@]}" 'sudo install -d -m 755 /var/www/html/fogbackup && sudo tee /var/www/html/fogbackup/.FogBackup_Rescue.iso.new >/dev/null' <"$ISO"
+"${SSH[@]}" "sudo install -d -m 755 /var/www/html/fogbackup && sudo tee /var/www/html/fogbackup/.$NAME.new >/dev/null" <"$ISO"
 "${SSH[@]}" "set -e
 cd /var/www/html/fogbackup
-got=\$(sudo sha256sum .FogBackup_Rescue.iso.new | cut -d' ' -f1)
-[ \"\$got\" = '$sha' ] || { echo 'different hash on the FOG server, nothing replaced' >&2; sudo rm -f .FogBackup_Rescue.iso.new; exit 1; }
-sudo chmod 644 .FogBackup_Rescue.iso.new
-sudo mv .FogBackup_Rescue.iso.new FogBackup_Rescue.iso
-printf '{\"version\": \"%s\", \"sha256\": \"%s\", \"bytes\": %s, \"published\": \"%s\"}\n' '$version' '$sha' '$size' '$when' | sudo tee rescue.json >/dev/null
-sudo chmod 644 rescue.json
-cat rescue.json"
-echo "online: http://$FOG_SERVER_IP/fogbackup/FogBackup_Rescue.iso"
+got=\$(sudo sha256sum .$NAME.new | cut -d' ' -f1)
+[ \"\$got\" = '$sha' ] || { echo 'different hash on the FOG server, nothing replaced' >&2; sudo rm -f .$NAME.new; exit 1; }
+sudo chmod 644 .$NAME.new
+sudo mv .$NAME.new $NAME
+printf '{\"version\": \"%s\", \"sha256\": \"%s\", \"bytes\": %s, \"published\": \"%s\"}\n' '$version' '$sha' '$size' '$when' | sudo tee $JSON >/dev/null
+sudo chmod 644 $JSON
+cat $JSON"
+echo "online: http://$FOG_SERVER_IP/fogbackup/$NAME"

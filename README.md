@@ -139,7 +139,7 @@ PC and two servers, nothing changed on the PC; see
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
 Secure Boot on), and with two FOG servers on one LAN (copies, trash, PXE
-filter), and offline restores from a USB SSD with FogBackup Rescue (FogBackup 0.12.3). The Hyper-V installation variant is documented but
+filter), and offline restores from a USB SSD with FogBackup Rescue, and a Surface Pro 7 backed up through a USB adapter with the FogBackup NetBoot key (FogBackup 0.12.5). The Hyper-V installation variant is documented but
 has not been tested end to end yet.
 
 ## License

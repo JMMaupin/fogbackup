@@ -35,21 +35,34 @@ public sealed class Operations(AppState state)
         await AppState.CancelElsewhereAsync(t);
     }
 
-    // Built-in Ethernet cards of this PC added to its FOG host (0.8.0): a PC that
-    // starts from another card than the one of the backup is still recognised.
-    // An address already taken by another host is left alone (FOG would mix up
-    // the PCs). A failure prevents nothing: the main card is enough for this task.
-    async Task AddBuiltInMacsAsync(FogClient fog, int hostId)
+    // This PC's addresses registered on its FOG host, before any task.
+    // 1. The network start adapter (often a USB adapter) must belong to this host:
+    //    the server recognises the PC by it at the network start. When another
+    //    host has it (a lent adapter, or two adapters with the same address),
+    //    the task would go to the other PC: refused, before preparing anything.
+    // 2. Its built-in adapters, Ethernet (0.8.0) and Wi-Fi (0.12.4): the PC is
+    //    still recognised without a cable, or plugged in through another adapter.
+    //    An address another host already has is left; a failure blocks nothing.
+    async Task RegisterMacsAsync(FogClient fog, FogHost host)
     {
         if (Demo.On) return;
+        var mine = (await fog.HostMacsAsync(host.Id)).ToHashSet();
+        if (state.BootMac is { } boot && !mine.Contains(boot))
+        {
+            if (await fog.FindHostByMacAsync(boot) is { } other && other.Id != host.Id)
+                throw new FogApiException(
+                    $"The network card used for the network start ({boot}) is registered to {other.Name} in FOG: "
+                    + "use another card or adapter for this PC");
+            await fog.AddHostMacAsync(host.Id, boot, "Network start card (FogBackup)");
+            mine.Add(boot);
+        }
         try
         {
-            var mine = (await fog.HostMacsAsync(hostId)).ToHashSet();
-            foreach (var (mac, name) in await Task.Run(SystemInspector.BuiltInEthernet))
+            foreach (var nic in await Task.Run(SystemInspector.BuiltInNics))
             {
-                if (mine.Contains(mac)) continue;
-                if (await fog.FindHostByMacAsync(mac) != null) continue;
-                await fog.AddHostMacAsync(hostId, mac, $"{name} (FogBackup)");
+                if (mine.Contains(nic.Mac)) continue;
+                if (await fog.FindHostByMacAsync(nic.Mac) != null) continue;
+                await fog.AddHostMacAsync(host.Id, nic.Mac, $"{nic.Name} ({(nic.IsWifi ? "Wi-Fi, identity only" : "built-in")}, FogBackup)");
             }
         }
         catch (FogApiException) { }
@@ -122,7 +135,7 @@ public sealed class Operations(AppState state)
         // 1. host
         host ??= await fog.CreateHostAsync(hostName, mac, null, args);
         HostId = host.Id;
-        await AddBuiltInMacsAsync(fog, host.Id);
+        await RegisterMacsAsync(fog, host);
         step("registered");
 
         // 2. dated image, then the host points to it
@@ -169,6 +182,7 @@ public sealed class Operations(AppState state)
         var imageName = image.Name;
         await EnsureNoTaskElsewhereAsync();
         HostId = host.Id;
+        await RegisterMacsAsync(fog, host);
         step("registered");
         var args = HostArgs.Set(HostArgs.ClearOneShot(host.KernelArgs), HostArgs.Fogx, IsSystemImage(image) ? "os" : null);
         args = WithDiskId(WithPxeProfile(args, pc), pc);
@@ -180,8 +194,8 @@ public sealed class Operations(AppState state)
         if (restoreData && HasData(image))
             await SetAfterTaskAsync(host.Id, image.Id, HostArgs.Set(args, HostArgs.RestoreData, "1"));
         step("task");
-        if (state.PrimaryMac != null)
-            await WaitPxeProfileAsync(state.PrimaryMac, HostArgs.Get(args, HostArgs.Pxe));
+        if ((state.BootMac ?? state.PrimaryMac) is { } bootMac)
+            await WaitPxeProfileAsync(bootMac, HostArgs.Get(args, HostArgs.Pxe));
         // No network boot scheduled here: it is only set by the confirmation
         // click (RestartToNetwork). Without that click, a Windows restart
         // (update, wrong click) comes back to Windows and the restore does not
@@ -276,6 +290,7 @@ public sealed class Operations(AppState state)
         args = HostArgs.Set(HostArgs.ClearOneShot(args), HostArgs.MokPassword, null);
         host ??= await fog.CreateHostAsync(FogHostName(pc.ComputerName), mac, null, args);
         HostId = host.Id;
+        await RegisterMacsAsync(fog, host);
         step("registered");
         // A pending task would run before the menu: there must be none
         if ((await fog.ActiveTasksAsync()).Any(t => t.HostId == host.Id))
@@ -283,10 +298,10 @@ public sealed class Operations(AppState state)
         await fog.UpdateHostAsync(host.Id, host.ImageId, args);
         step("image");
 
-        await WaitPxeProfileAsync(mac, HostArgs.PxeSecureBoot);
+        await WaitPxeProfileAsync(state.BootMac ?? mac, HostArgs.PxeSecureBoot);
         step("task");
         DisableFastStartup();
-        ScheduleNetworkBoot();
+        ScheduleNetworkBoot(state.BootMac);
         step("netboot");
         return host.Id;
     }
@@ -374,12 +389,12 @@ public sealed class Operations(AppState state)
     // through the network): schedule the one-time network boot and restart.
     // forBackup: hibernation turned off for good (Windows deletes hiberfil.sys,
     // which is therefore not in the image)
-    public static void RestartToNetwork(bool forBackup = false)
+    public static void RestartToNetwork(bool forBackup = false, string? bootMac = null)
     {
         if (Demo.On) throw new InvalidOperationException("Demo mode: this PC is not restarted");
         DisableFastStartup();
         if (forBackup) DisableHibernation();
-        ScheduleNetworkBoot();
+        ScheduleNetworkBoot(bootMac);
         RestartNow();
     }
 
@@ -388,10 +403,10 @@ public sealed class Operations(AppState state)
 
     // ------------------------------------------------------------ Windows
 
-    static void ScheduleNetworkBoot()
+    static void ScheduleNetworkBoot(string? bootMac = null)
     {
         if (Demo.On) return;
-        var id = SystemInspector.FindNetworkBootEntry(out var error)
+        var id = SystemInspector.FindNetworkBootEntry(out var error, bootMac)
                  ?? throw new FogApiException(error ?? "No IPv4 network entry in the firmware");
         Run("bcdedit.exe", $"/set {{fwbootmgr}} bootsequence {id}");
     }

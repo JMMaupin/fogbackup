@@ -110,7 +110,8 @@ public partial class RestartingView : UserControl
                 ConfirmText.Text = restoreWarning
                     ?? "Windows goes back to the backup: everything changed in Windows since then is lost.";
                 ConfirmBox.Visibility = Visibility.Visible;
-                Note.Text = "Leaving this screen or closing FogBackup cancels the restore. Save your work before restarting.";
+                Note.Text = (state.NeedsNetBootKey ? AppState.NetBootHowTo + " " : "")
+                            + "Leaving this screen or closing FogBackup cancels the restore. Save your work before restarting.";
                 NowButton.Content = "Restart and restore";
                 NowButton.Background = Ui.Hex("#C42B1C");   // fixed dark red: white text readable in light and dark modes
                 NowButton.Foreground = Brushes.White;
@@ -118,7 +119,9 @@ public partial class RestartingView : UserControl
             }
             rows["image"].Text.Text = $"Backup “{prepared.ImageName}” created";
             Title.Text = "Ready to back up";
-            Note.Text = "The PC restarts on the network, backs up, then comes back to Windows by itself in about 5 minutes. "
+            Note.Text = (state.NeedsNetBootKey
+                            ? AppState.NetBootHowTo + " It backs up, then comes back to Windows by itself (remove the key once the copy has started). "
+                            : "The PC restarts on the network, backs up, then comes back to Windows by itself in about 5 minutes. ")
                         + "Leaving this screen or closing FogBackup cancels the backup. Save your work before restarting.";
         }
         catch (Exception e)
@@ -158,7 +161,7 @@ public partial class RestartingView : UserControl
         NowButton.IsEnabled = CancelButton.IsEnabled = false;
         try
         {
-            Operations.RestartToNetwork(forBackup: kind == Kind.Backup);
+            Operations.RestartToNetwork(forBackup: kind == Kind.Backup, bootMac: state.BootMac);
         }
         catch (Exception ex) when (ex is FogApiException or InvalidOperationException)
         {

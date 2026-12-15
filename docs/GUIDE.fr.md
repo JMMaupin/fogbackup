@@ -2,7 +2,7 @@
 
 *English version: [GUIDE.md](GUIDE.md).*
 
-Pour FogBackup 0.12.3, fogx et FOG 1.6.1. Présentation du projet :
+Pour FogBackup 0.12.5, fogx et FOG 1.6.1. Présentation du projet :
 [README.md](../README.md) ; organisation de l'ensemble (en anglais) :
 [ARCHITECTURE.md](ARCHITECTURE.md) ; installation du serveur : [INSTALL.md](INSTALL.md) ;
 détails techniques de l'extension : [fos-extension/README.md](../fos-extension/README.md).
@@ -57,7 +57,37 @@ sauvegarde 5 min, restauration 2 min 30 sans les données, 4 min avec.
 ### Matériel
 
 - **Câble Ethernet** branché : le démarrage réseau ne passe pas par le Wi-Fi
-  (portable sans prise : adaptateur USB compatible PXE).
+  (portable sans prise : adaptateur USB, voir ci-dessous).
+
+### Adaptateur réseau USB : la clé FogBackup NetBoot (0.12.5)
+
+Un PC sans prise réseau (Surface, ultraportable) se branche par un
+adaptateur USB. Beaucoup de firmwares ne savent pas démarrer sur le réseau
+par un adaptateur qui n'est pas de leur marque (une Surface Pro 7 ignore un
+ASIX AX88179). La clé **FogBackup NetBoot** le fait à leur place : elle
+démarre le chargeur réseau de FOG, qui pilote lui-même l'adaptateur, puis
+tout se passe comme d'habitude.
+
+- `FogBackup_NetBoot.iso` se prend sur un serveur
+  (`http://<serveur>/fogbackup/FogBackup_NetBoot.iso`) et se dépose sur une
+  clé Ventoy, à côté de FogBackup Rescue.
+- **Secure Boot coupé** sur ce PC (le chargeur n'est pas signé). Si
+  BitLocker est actif, couper Secure Boot fait demander la clé de
+  récupération au démarrage suivant : l'avoir sous la main, ou suspendre
+  BitLocker avant.
+- FogBackup le repère tout seul (adaptateur USB sans entrée de démarrage
+  réseau à son nom dans le firmware) : l'accueil le signale en orange sur
+  la ligne du câble, et les écrans de sauvegarde et de restauration le
+  rappellent.
+- Au moment de sauvegarder : **USB Storage en tête** de l'ordre de
+  démarrage, clé branchée, puis **Restart and back up**. Au redémarrage,
+  dans le menu Ventoy : FogBackup_NetBoot.iso. Retirer la clé dès que la
+  copie a commencé ; remettre Windows Boot Manager en tête ensuite.
+- Un seul port USB libre ? Clé sur l'USB-C (ou petit adaptateur USB-C vers
+  USB-A), adaptateur réseau sur l'USB-A.
+- FogBackup reconnaît un tel PC par sa carte **Wi-Fi** intégrée (adresse
+  permanente), jamais par l'adaptateur USB, qui peut passer d'un PC à
+  l'autre (0.12.4).
 - Le PC doit être sur le **même réseau local** que le serveur FOG.
 
 ### BIOS / UEFI
@@ -703,7 +733,7 @@ de partir :
    dossier.
 2. **FogBackup Rescue sur une clé Ventoy** : `FogBackup_Rescue.iso`, à prendre
    sur un serveur (`http://<serveur>/fogbackup/FogBackup_Rescue.iso`) et à
-   déposer dans un dossier de la clé (voir
+   déposer dans un dossier de la clé, avec FogBackup NetBoot (voir
    [../rescue/README.md](../rescue/README.md), en anglais).
 
 ![Copy to drive : choix du lecteur](screenshots/copy-to-drive.png)

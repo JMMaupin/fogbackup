@@ -2,7 +2,7 @@
 
 *Version française : [GUIDE.fr.md](GUIDE.fr.md).*
 
-For FogBackup 0.12.3, fogx and FOG 1.6.1. Project overview:
+For FogBackup 0.12.5, fogx and FOG 1.6.1. Project overview:
 [README.md](../README.md); how the pieces fit together:
 [ARCHITECTURE.md](ARCHITECTURE.md); server installation: [INSTALL.md](INSTALL.md);
 technical details of the extension: [fos-extension/README.md](../fos-extension/README.md).
@@ -55,7 +55,34 @@ without the data, 4 min with it.
 ### Hardware
 
 - **Ethernet cable** plugged in: network boot does not work over Wi-Fi (a
-  laptop without a port: PXE-capable USB adapter).
+  laptop without a port: USB adapter, see below).
+
+### USB network adapter: the FogBackup NetBoot key (0.12.5)
+
+A PC without a network port (Surface, ultrabook) connects through a USB
+adapter. Many firmwares cannot start on the network through an adapter that
+is not their own brand (a Surface Pro 7 ignores an ASIX AX88179). The
+**FogBackup NetBoot** key does it for them: it starts FOG's network loader,
+which drives the adapter itself, then everything goes on as usual.
+
+- `FogBackup_NetBoot.iso` is taken from a server
+  (`http://<server>/fogbackup/FogBackup_NetBoot.iso`) and dropped on a
+  Ventoy stick, next to FogBackup Rescue.
+- **Secure Boot off** on that PC (the loader is not signed). If BitLocker is
+  on, turning Secure Boot off makes Windows ask for the recovery key at the
+  next start: have it at hand, or suspend BitLocker first.
+- FogBackup spots it by itself (USB adapter with no network start entry of
+  its own in the firmware): Home shows it in orange on the cable line, and
+  the backup and restore screens remind it.
+- When backing up: **USB Storage first** in the boot order, stick plugged
+  in, then **Restart and back up**. At the restart, in the Ventoy menu:
+  FogBackup_NetBoot.iso. Remove the stick once the copy has started; put
+  Windows Boot Manager first again afterwards.
+- Only one free USB port? Stick on USB-C (or a small USB-C to USB-A
+  adapter), network adapter on USB-A.
+- FogBackup identifies such a PC by its built-in **Wi-Fi** adapter
+  (permanent address), never by the USB adapter, which can move from one PC
+  to another (0.12.4).
 - The PC must be on the **same local network** as the FOG server.
 
 ### BIOS / UEFI
@@ -680,7 +707,8 @@ prepared **before** leaving:
    folder.
 2. **FogBackup Rescue on a Ventoy stick**: `FogBackup_Rescue.iso`, taken from
    a server (`http://<server>/fogbackup/FogBackup_Rescue.iso`) and dropped
-   into a folder of the stick (see [../rescue/README.md](../rescue/README.md)).
+   into a folder of the stick, with FogBackup NetBoot (see
+   [../rescue/README.md](../rescue/README.md)).
 
 ![Copy to drive: choice of the drive](screenshots/copy-to-drive.png)
 
