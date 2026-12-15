@@ -13,7 +13,7 @@ partitions, the way Paragon or similar imaging tools do, on top of
 [installation](docs/INSTALL.md), user guide in [English](docs/GUIDE.md)
 and [French](docs/GUIDE.fr.md), with a screenshot of every screen.*
 
-**Download:** [FogBackup 0.12.2](https://github.com/JMMaupin/fogbackup/releases/latest)
+**Download:** [latest release](https://github.com/JMMaupin/fogbackup/releases/latest)
 (`FogBackup.exe`, 64-bit Windows, self-contained). It runs as is in demo
 mode (`FogBackup.exe --demo`); for real use it needs a FOG server with fogx,
 which then serves its own build to the PCs.
@@ -139,7 +139,7 @@ PC and two servers, nothing changed on the PC; see
 Tested on **FOG 1.6.1 with Debian 13**, with real backups and restores on
 desktop and laptop PCs (same disk, wiped disk, larger and smaller disk,
 Secure Boot on), and with two FOG servers on one LAN (copies, trash, PXE
-filter), and offline restores from a USB SSD with FogBackup Rescue (FogBackup 0.12.2). The Hyper-V installation variant is documented but
+filter), and offline restores from a USB SSD with FogBackup Rescue (FogBackup 0.12.3). The Hyper-V installation variant is documented but
 has not been tested end to end yet.
 
 ## License
